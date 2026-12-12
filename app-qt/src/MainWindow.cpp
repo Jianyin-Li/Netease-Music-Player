@@ -71,6 +71,7 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     // --- search row ---------------------------------------------------------
     auto* searchRow = new QHBoxLayout;
     searchEdit_ = new QLineEdit(central);
+    searchEdit_->setMinimumWidth(260);
     searchEdit_->setPlaceholderText(QStringLiteral("搜索歌曲，回车开始"));
     searchEdit_->setClearButtonEnabled(true);
     searchButton_ = new QPushButton(QStringLiteral("搜索"), central);

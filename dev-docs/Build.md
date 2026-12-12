@@ -57,7 +57,7 @@ sudo apt install ./simple-ne-music_0.2.0_amd64.deb
 sudo apt install ./simple-ne-music-gtk_0.2.0_amd64.deb
 ```
 
-两个包可以共存，桌面菜单里分别是「网易云音乐」和「网易云音乐（GTK）」。
+两个包可以共存，桌面菜单里都是「Simple NE Music」（GTK 版括号标注）。
 
 ---
 
@@ -67,7 +67,8 @@ sudo apt install ./simple-ne-music-gtk_0.2.0_amd64.deb
 | --- | --- | --- |
 | `libmpv2` | **需安装** | 播放后端 `libmpv.so.2` |
 | `libqt6core6t64` `libqt6gui6` `libqt6widgets6` `libqt6network6` | 已装 | Qt 主版 |
-| `libqt6dbus6` | 已装 | MPRIS 桌面集成（后续） |
+| `libqt6dbus6` | 已装 | Qt 版 MPRIS（QtDBus） |
+| `libgio-2.0-0` | 已装（GTK4 依赖） | GTK 版 MPRIS（GDBus） |
 | `libgl1`、`libqxcb.so`、`qt6-wayland`、`qt6-gtk-platformtheme` | 已装 | Qt 平台插件 |
 | `libadwaita-1-0`、`libgtk-4-1` | 已装 | GTK 辅版 |
 | `libpulse0` | 已装 | 音频输出（PulseAudio / PipeWire 兼容层） |
@@ -102,16 +103,28 @@ docs/                        面向用户/发布的项目文档
 - **从 CI 下载构建产物直接运行 / 安装**：
 
   ```sh
-  gh run download --branch dev-core            # 解包到 nmp-<sha>/
+  scripts/fetch-artifacts.sh                   # 解包到 ~/Downloads/nmp-<sha>/
   chmod +x nmp-*/app-qt/simple-ne-music nmp-*/app-gtk/simple-ne-music-gtk
   ./nmp-*/app-qt/simple-ne-music    # Qt 主版
   ./nmp-*/app-gtk/simple-ne-music-gtk   # GTK 辅版
 
-  sudo apt install ./nmp-*/*.deb   # 或直接装包
+  sudo apt install ./nmp-*/*/*.deb   # 或直接装包
   ```
+
+  脚本先走 `gh run download`；如果 Azure blob 主机握手超时（国内网络常见），
+  自动改用 `gh-proxy.com` 镜像下载同一份 artifact。
 
   产物是 Debian trixie 下动态链接的二进制，依赖系统 Qt 6.8、GTK4、libadwaita、libmpv2。
   无显示器时可先跑 `./simple-ne-music --self-test` 验证 Core 与 libmpv。
+
+- MPRIS 验证（播放器运行时）：
+
+  ```sh
+  playerctl -l                       # 应看到 simplene / simplene.gtk
+  playerctl -p simplene status
+  playerctl -p simplene next
+  gdbus introspect --session -d org.mpris.MediaPlayer2.simplene -o /org/mpris/MediaPlayer2
+  ```
 
 ### 为什么不在本地编译
 
