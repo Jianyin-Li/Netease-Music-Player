@@ -25,7 +25,7 @@ struct AppState {
     GtkWidget* accountButton = nullptr;
     AdwToastOverlay* toasts = nullptr;
 
-    GtkWidget* loginDialog = nullptr;
+    AdwDialog* loginDialog = nullptr;
     GtkWidget* qrArea = nullptr;
     GtkWidget* qrStatus = nullptr;
     GtkWidget* phoneEntry = nullptr;
@@ -354,7 +354,7 @@ void closeLoginDialog()
 {
     stopQrPolling();
     if (g.loginDialog != nullptr) {
-        adw_dialog_close(ADW_DIALOG(g.loginDialog));
+        adw_dialog_close(g.loginDialog);
         g.loginDialog = nullptr;
     }
 }
@@ -613,10 +613,10 @@ void openLoginDialog()
         return;
     }
 
-    GtkWidget* dialog = adw_dialog_new();
-    adw_dialog_set_title(ADW_DIALOG(dialog), "登录网易云音乐");
-    adw_dialog_set_content_width(ADW_DIALOG(dialog), 420);
-    adw_dialog_set_content_height(ADW_DIALOG(dialog), 520);
+    AdwDialog* dialog = ADW_DIALOG(adw_dialog_new());
+    adw_dialog_set_title(dialog, "登录网易云音乐");
+    adw_dialog_set_content_width(dialog, 420);
+    adw_dialog_set_content_height(dialog, 520);
 
     GtkWidget* toolbar = adw_toolbar_view_new();
 
@@ -630,7 +630,7 @@ void openLoginDialog()
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), switcher);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), stack);
 
-    adw_dialog_set_child(ADW_DIALOG(dialog), toolbar);
+    adw_dialog_set_child(dialog, toolbar);
     g.loginDialog = dialog;
 
     g_signal_connect(dialog, "closed", G_CALLBACK(+[](AdwDialog*, gpointer) {
@@ -644,7 +644,7 @@ void openLoginDialog()
     }), nullptr);
 
     startQrLogin();
-    adw_dialog_present(ADW_DIALOG(dialog), g.window);
+    adw_dialog_present(dialog, g.window);
 }
 
 void refreshAccount()
