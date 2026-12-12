@@ -1,0 +1,14 @@
+# Build artifacts
+build/
+build-*/
+out/
+.cache/
+compile_commands.json
+
+# IDE
+.vscode/
+.idea/
+*.user
+
+# OS
+.DS_Store

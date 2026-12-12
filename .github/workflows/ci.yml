@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - "dev-*"
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (debian trixie)
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 40
+
+    steps:
+      # nodejs is required by JS-based actions (checkout) inside a container
+      # job; everything else is the actual build toolchain.
+      - name: Install toolchain
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates \
+            git \
+            nodejs \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl-dev \
+            libmpv-dev
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache cryptopp build
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: cryptopp-${{ runner.os }}-${{ hashFiles('third_party/QCloudMusicApi/3rdparty/cryptopp-cmake/**') }}
+          restore-keys: |
+            cryptopp-${{ runner.os }}-
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNMP_BUILD_QT_APP=ON \
+            -DNMP_BUILD_GTK_APP=OFF \
+            -DNMP_BUILD_TUI=OFF
+
+      - name: Build
+        run: cmake --build build --parallel "$(nproc)"
