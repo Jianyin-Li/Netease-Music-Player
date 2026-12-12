@@ -325,13 +325,15 @@ void MpvPlayer::seek(double seconds)
 void MpvPlayer::setVolume(int volume0to100)
 {
     const int clamped = volume0to100 < 0 ? 0 : (volume0to100 > 100 ? 100 : volume0to100);
-    if (mpv_ == nullptr) {
+    {
         std::lock_guard<std::mutex> lock(stateMutex_);
         state_.volume = clamped;
-        return;
     }
-    double value = clamped;
-    mpv_set_property(mpv_, "volume", MPV_FORMAT_DOUBLE, &value);
+    if (mpv_ != nullptr) {
+        double value = clamped;
+        mpv_set_property(mpv_, "volume", MPV_FORMAT_DOUBLE, &value);
+    }
+    emitState();
 }
 
 PlayerState MpvPlayer::state() const
