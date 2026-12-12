@@ -1,27 +1,33 @@
 #include "MainWindow.h"
 
-#include <QKeySequence>
 #include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSlider>
 #include <QStatusBar>
+#include <QToolBar>
 #include <QVBoxLayout>
 #include <QVariant>
 
 #include <algorithm>
 #include <utility>
 
+#include "LoginDialog.h"
 #include "core/IConfigService.h"
 #include "core/IMusicService.h"
 #include "core/IPlayerService.h"
 
 namespace {
 
-constexpr int kTrackIdRole = Qt::UserRole + 1;
+constexpr int kKindRole = Qt::UserRole;      // 0 = song, 1 = playlist
+constexpr int kIdRole = Qt::UserRole + 1;
+
+enum ItemKind { SongItem = 0, PlaylistItem = 1 };
 
 QString toQString(const std::string& value)
 {
@@ -40,7 +46,16 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     , config_(config)
 {
     setWindowTitle(QStringLiteral("网易云音乐"));
-    resize(900, 620);
+    resize(900, 640);
+
+    auto* toolbar = addToolBar(QStringLiteral("导航"));
+    toolbar->setMovable(false);
+    accountButton_ = new QPushButton(QStringLiteral("登录"), this);
+    dailyButton_ = new QPushButton(QStringLiteral("每日推荐"), this);
+    playlistsButton_ = new QPushButton(QStringLiteral("我的歌单"), this);
+    toolbar->addWidget(accountButton_);
+    toolbar->addWidget(dailyButton_);
+    toolbar->addWidget(playlistsButton_);
 
     auto* central = new QWidget(this);
     auto* rootLayout = new QVBoxLayout(central);
@@ -100,11 +115,14 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     // --- wiring -------------------------------------------------------------
     connect(searchButton_, &QPushButton::clicked, this, &MainWindow::startSearch);
     connect(searchEdit_, &QLineEdit::returnPressed, this, &MainWindow::startSearch);
-    connect(resultList_, &QListWidget::itemDoubleClicked, this, &MainWindow::playSelected);
+    connect(resultList_, &QListWidget::itemDoubleClicked, this, &MainWindow::onItemActivated);
     connect(playPauseButton_, &QPushButton::clicked, this, &MainWindow::togglePlayPause);
     connect(positionSlider_, &QSlider::sliderReleased, this, &MainWindow::onSeekRequested);
     connect(volumeSlider_, &QSlider::valueChanged, this, &MainWindow::onVolumeChanged);
     connect(volumeSlider_, &QSlider::sliderReleased, this, &MainWindow::onVolumeReleased);
+    connect(accountButton_, &QPushButton::clicked, this, &MainWindow::onAccountClicked);
+    connect(dailyButton_, &QPushButton::clicked, this, &MainWindow::onDailyClicked);
+    connect(playlistsButton_, &QPushButton::clicked, this, &MainWindow::onPlaylistsClicked);
 
     auto* spaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
     connect(spaceShortcut, &QShortcut::activated, this, &MainWindow::togglePlayPause);
@@ -124,6 +142,7 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     }
 
     searchEdit_->setFocus();
+    refreshAccount();
 }
 
 MainWindow::~MainWindow()
@@ -141,37 +160,81 @@ void MainWindow::startSearch()
     }
 
     setStatusMessage(QStringLiteral("搜索中…"));
-    resultList_->clear();
-
-    music_.search(keywords.toStdString(), 0, 50, [this](const nmp::Result<nmp::SearchPage>& result) {
+    music_.search(keywords, 0, 50, [this](const nmp::Result<nmp::SearchPage>& result) {
         if (!result.success) {
             setStatusMessage(QStringLiteral("搜索失败：%1").arg(toQString(result.message)));
             return;
         }
-        showSearchResult(result.value);
+        showSongs(result.value.songs,
+                  QStringLiteral("找到 %1 首歌曲").arg(static_cast<int>(result.value.songs.size())));
     });
 }
 
-void MainWindow::showSearchResult(const nmp::SearchPage& page)
+void MainWindow::showSongs(const std::vector<nmp::Song>& songs, const QString& statusText)
 {
-    for (const auto& song : page.songs) {
+    resultList_->clear();
+    songs_ = songs;
+    songListMode_ = true;
+
+    for (const auto& song : songs_) {
         auto* item = new QListWidgetItem(displayTitle(song), resultList_);
-        item->setData(kTrackIdRole, toQString(song.id));
+        item->setData(kKindRole, SongItem);
+        item->setData(kIdRole, toQString(song.id));
     }
-    setStatusMessage(QStringLiteral("找到 %1 首歌曲").arg(static_cast<int>(page.songs.size())));
+    setStatusMessage(statusText);
 }
 
-void MainWindow::playSelected(QListWidgetItem* item)
+void MainWindow::showPlaylists(const std::vector<nmp::Playlist>& playlists)
+{
+    resultList_->clear();
+    songs_.clear();
+    songListMode_ = false;
+
+    for (const auto& playlist : playlists) {
+        auto* item = new QListWidgetItem(
+            QStringLiteral("%1  ·  %2 首").arg(toQString(playlist.name)).arg(playlist.trackCount),
+            resultList_);
+        item->setData(kKindRole, PlaylistItem);
+        item->setData(kIdRole, toQString(playlist.id));
+    }
+    setStatusMessage(QStringLiteral("共 %1 个歌单，双击打开")
+                         .arg(static_cast<int>(playlists.size())));
+}
+
+void MainWindow::onItemActivated(QListWidgetItem* item)
 {
     if (item == nullptr) {
         return;
     }
 
-    nmp::Song song;
-    song.id = item->data(kTrackIdRole).toString().toStdString();
-    song.name = item->text().toStdString();
-    nowPlayingLabel_->setText(item->text());
-    playSong(song);
+    const int kind = item->data(kKindRole).toInt();
+    if (kind == PlaylistItem) {
+        openPlaylist(item->data(kIdRole).toString());
+        return;
+    }
+
+    const int row = resultList_->row(item);
+    if (row < 0 || static_cast<std::size_t>(row) >= songs_.size()) {
+        return;
+    }
+    playSong(songs_[static_cast<std::size_t>(row)]);
+}
+
+void MainWindow::openPlaylist(const QString& playlistId)
+{
+    setStatusMessage(QStringLiteral("加载歌单…"));
+    music_.playlistDetail(playlistId.toStdString(),
+                          [this](const nmp::Result<nmp::PlaylistDetail>& result) {
+                              if (!result.success) {
+                                  setStatusMessage(QStringLiteral("加载歌单失败：%1")
+                                                       .arg(toQString(result.message)));
+                                  return;
+                              }
+                              showSongs(result.value.songs,
+                                        QStringLiteral("%1 · %2 首")
+                                            .arg(toQString(result.value.playlist.name))
+                                            .arg(static_cast<int>(result.value.songs.size())));
+                          });
 }
 
 void MainWindow::playSong(const nmp::Song& song)
@@ -260,6 +323,86 @@ void MainWindow::onVolumeChanged(int value)
 void MainWindow::onVolumeReleased()
 {
     config_.setInt("playback.volume", volumeSlider_->value());
+}
+
+void MainWindow::onAccountClicked()
+{
+    if (!loggedIn_) {
+        auto* dialog = new LoginDialog(music_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &LoginDialog::loggedIn, this, [this] {
+            refreshAccount();
+            setStatusMessage(QStringLiteral("登录成功"));
+        });
+        dialog->open();
+        return;
+    }
+
+    const auto answer = QMessageBox::question(this,
+                                              QStringLiteral("退出登录"),
+                                              QStringLiteral("确定要退出当前账号吗？"));
+    if (answer != QMessageBox::Yes) {
+        return;
+    }
+
+    music_.logout([this](const nmp::Result<nmp::LoginStatus>&) {
+        updateAccountButton(false, {});
+        resultList_->clear();
+        songs_.clear();
+        setStatusMessage(QStringLiteral("已退出登录"));
+    });
+}
+
+void MainWindow::onDailyClicked()
+{
+    setStatusMessage(QStringLiteral("获取每日推荐…"));
+    music_.dailySongs([this](const nmp::Result<std::vector<nmp::Song>>& result) {
+        if (!result.success) {
+            setStatusMessage(QStringLiteral("获取每日推荐失败：%1").arg(toQString(result.message)));
+            return;
+        }
+        showSongs(result.value,
+                  QStringLiteral("每日推荐 · %1 首").arg(static_cast<int>(result.value.size())));
+    });
+}
+
+void MainWindow::onPlaylistsClicked()
+{
+    setStatusMessage(QStringLiteral("获取我的歌单…"));
+    music_.userPlaylists([this](const nmp::Result<std::vector<nmp::Playlist>>& result) {
+        if (!result.success) {
+            if (result.code == 401) {
+                setStatusMessage(QStringLiteral("请先登录"));
+                return;
+            }
+            setStatusMessage(QStringLiteral("获取歌单失败：%1").arg(toQString(result.message)));
+            return;
+        }
+        showPlaylists(result.value);
+    });
+}
+
+void MainWindow::refreshAccount()
+{
+    music_.loginStatus([this](const nmp::Result<nmp::LoginStatus>& result) {
+        if (result.success && result.value.loggedIn) {
+            updateAccountButton(true, result.value.nickname);
+        } else {
+            updateAccountButton(false, {});
+        }
+    });
+}
+
+void MainWindow::updateAccountButton(bool loggedIn, const std::string& nickname)
+{
+    loggedIn_ = loggedIn;
+    if (!loggedIn) {
+        accountButton_->setText(QStringLiteral("登录"));
+        return;
+    }
+    accountButton_->setText(QStringLiteral("%1 · 退出")
+                                .arg(nickname.empty() ? QStringLiteral("已登录")
+                                                      : toQString(nickname)));
 }
 
 void MainWindow::setStatusMessage(const QString& text)

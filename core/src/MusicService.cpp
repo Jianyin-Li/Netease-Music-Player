@@ -128,6 +128,50 @@ std::vector<Song> songsFromList(const QVariant& list)
     return songs;
 }
 
+Playlist playlistFromMap(const QVariantMap& map)
+{
+    Playlist playlist;
+    playlist.id = idOf(map.value(QStringLiteral("id")));
+    playlist.name = map.value(QStringLiteral("name")).toString().toStdString();
+    playlist.coverUrl = map.value(QStringLiteral("coverImgUrl")).toString().toStdString();
+    playlist.creator = map.value(QStringLiteral("creator"))
+                           .toMap()
+                           .value(QStringLiteral("nickname"))
+                           .toString()
+                           .toStdString();
+    playlist.trackCount = map.value(QStringLiteral("trackCount")).toInt();
+    return playlist;
+}
+
+LoginStatus parseLoginStatus(const QVariantMap& body)
+{
+    const auto profile = body.value(QStringLiteral("data"))
+                             .toMap()
+                             .value(QStringLiteral("profile"))
+                             .toMap();
+    LoginStatus status;
+    status.loggedIn = !profile.isEmpty();
+    status.userId = idOf(profile.value(QStringLiteral("userId")));
+    status.nickname = profile.value(QStringLiteral("nickname")).toString().toStdString();
+    status.avatarUrl = profile.value(QStringLiteral("avatarUrl")).toString().toStdString();
+    return status;
+}
+
+/// login_status answers 301 when nobody is logged in; treat that as an empty
+/// account instead of a transport failure.
+LoginStatus currentLoginStatus(ApiFailure& failure)
+{
+    QVariantMap body;
+    if (!callApi("login_status", {}, body, failure)) {
+        if (failure.code == 301 || failure.code == -462) {
+            failure = {};
+            return {};
+        }
+        return {};
+    }
+    return parseLoginStatus(body);
+}
+
 } // namespace
 
 MusicService::MusicService(detail::IoExecutor& io,
@@ -308,16 +352,7 @@ void MusicService::loginStatus(LoginCallback callback)
                 result = Result<LoginStatus>::fail(failure.code, failure.message);
             }
         } else {
-            const auto profile = body.value(QStringLiteral("data"))
-                                     .toMap()
-                                     .value(QStringLiteral("profile"))
-                                     .toMap();
-            LoginStatus status;
-            status.loggedIn = !profile.isEmpty();
-            status.userId = idOf(profile.value(QStringLiteral("userId")));
-            status.nickname = profile.value(QStringLiteral("nickname")).toString().toStdString();
-            status.avatarUrl = profile.value(QStringLiteral("avatarUrl")).toString().toStdString();
-            result = Result<LoginStatus>::ok(std::move(status));
+            result = Result<LoginStatus>::ok(parseLoginStatus(body));
         }
 
         dispatcher_->post([callback, result] {
@@ -337,6 +372,247 @@ void MusicService::setCookie(const std::string& cookie)
 std::string MusicService::cookie() const
 {
     return config_.getString("music.cookie");
+}
+
+void MusicService::qrLoginCreate(QrSessionCallback callback)
+{
+    io_.submit([this, callback] {
+        applyCookie(config_.getString("music.cookie"));
+
+        Result<QrLoginSession> result;
+        QVariantMap body;
+        ApiFailure failure;
+
+        if (!callApi("login_qr_key", {}, body, failure)) {
+            result = Result<QrLoginSession>::fail(failure.code, failure.message);
+        } else {
+            const QString key = body.value(QStringLiteral("data"))
+                                    .toMap()
+                                    .value(QStringLiteral("unikey"))
+                                    .toString();
+            if (key.isEmpty()) {
+                result = Result<QrLoginSession>::fail(-1, "QR key is empty");
+            } else {
+                const QVariantMap args{ { QStringLiteral("key"), key } };
+                if (!callApi("login_qr_create", args, body, failure)) {
+                    result = Result<QrLoginSession>::fail(failure.code, failure.message);
+                } else {
+                    QrLoginSession session;
+                    session.key = key.toStdString();
+                    session.url = body.value(QStringLiteral("data"))
+                                      .toMap()
+                                      .value(QStringLiteral("qrurl"))
+                                      .toString()
+                                      .toStdString();
+                    result = Result<QrLoginSession>::ok(std::move(session));
+                }
+            }
+        }
+
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
+}
+
+void MusicService::qrLoginCheck(const std::string& key, QrStatusCallback callback)
+{
+    io_.submit([this, key, callback] {
+        applyCookie(config_.getString("music.cookie"));
+
+        const QVariantMap args{ { QStringLiteral("key"), QString::fromStdString(key) } };
+        const QVariantMap ret = apiHelper().invoke(QStringLiteral("login_qr_check"), args);
+        const QVariantMap body = ret.value(QStringLiteral("body")).toMap();
+        const int code = body.value(QStringLiteral("code")).toInt();
+
+        Result<QrLoginStatus> result;
+        QrLoginStatus status;
+        bool known = true;
+        switch (code) {
+        case 800:
+            status.state = QrLoginState::Expired;
+            status.message = "二维码已过期";
+            break;
+        case 801:
+            status.state = QrLoginState::Waiting;
+            status.message = "等待扫码";
+            break;
+        case 802:
+            status.state = QrLoginState::Scanned;
+            status.message = "已扫码，请在手机上确认";
+            break;
+        case 803:
+            status.state = QrLoginState::Confirmed;
+            status.message = "登录成功";
+            config_.setString("music.cookie", apiHelper().cookie().toStdString());
+            break;
+        default:
+            known = false;
+            break;
+        }
+
+        if (known) {
+            result = Result<QrLoginStatus>::ok(status);
+        } else {
+            std::string message = body.value(QStringLiteral("message")).toString().toStdString();
+            if (message.empty()) {
+                message = "二维码登录失败 (" + std::to_string(code) + ")";
+            }
+            result = Result<QrLoginStatus>::fail(code != 0 ? code : -1, std::move(message));
+        }
+
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
+}
+
+void MusicService::loginCellphone(const std::string& phone,
+                                  const std::string& password,
+                                  LoginCallback callback)
+{
+    io_.submit([this, phone, password, callback] {
+        applyCookie(config_.getString("music.cookie"));
+
+        const QVariantMap args{
+            { QStringLiteral("phone"), QString::fromStdString(phone) },
+            { QStringLiteral("password"), QString::fromStdString(password) },
+        };
+
+        Result<LoginStatus> result;
+        QVariantMap body;
+        ApiFailure failure;
+        if (!callApi("login_cellphone", args, body, failure)) {
+            result = Result<LoginStatus>::fail(failure.code, failure.message);
+        } else {
+            config_.setString("music.cookie", apiHelper().cookie().toStdString());
+            ApiFailure statusFailure;
+            const LoginStatus status = currentLoginStatus(statusFailure);
+            if (!status.loggedIn) {
+                result = Result<LoginStatus>::fail(401,
+                                                   statusFailure.message.empty()
+                                                       ? "登录失败，请检查手机号或密码"
+                                                       : statusFailure.message);
+            } else {
+                result = Result<LoginStatus>::ok(status);
+            }
+        }
+
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
+}
+
+void MusicService::loginWithCookie(const std::string& cookie, LoginCallback callback)
+{
+    io_.submit([this, cookie, callback] {
+        applyCookie(cookie);
+
+        Result<LoginStatus> result;
+        ApiFailure failure;
+        const LoginStatus status = currentLoginStatus(failure);
+        if (!status.loggedIn) {
+            result = Result<LoginStatus>::fail(401,
+                                               failure.message.empty() ? "Cookie 无效或已过期"
+                                                                       : failure.message);
+        } else {
+            config_.setString("music.cookie", apiHelper().cookie().toStdString());
+            result = Result<LoginStatus>::ok(status);
+        }
+
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
+}
+
+void MusicService::logout(LoginCallback callback)
+{
+    io_.submit([this, callback] {
+        QVariantMap body;
+        ApiFailure failure;
+        callApi("logout", {}, body, failure); // best effort
+
+        config_.setString("music.cookie", "");
+        applyCookie("");
+
+        const Result<LoginStatus> result = Result<LoginStatus>::ok(LoginStatus{});
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
+}
+
+void MusicService::userPlaylists(PlaylistsCallback callback)
+{
+    io_.submit([this, callback] {
+        applyCookie(config_.getString("music.cookie"));
+
+        Result<std::vector<Playlist>> result;
+        ApiFailure failure;
+        const LoginStatus status = currentLoginStatus(failure);
+        if (!status.loggedIn) {
+            result = Result<std::vector<Playlist>>::fail(401, "未登录");
+        } else {
+            const QVariantMap args{
+                { QStringLiteral("uid"), QString::fromStdString(status.userId) },
+                { QStringLiteral("limit"), 100 },
+                { QStringLiteral("offset"), 0 },
+            };
+            QVariantMap body;
+            if (!callApi("user_playlist", args, body, failure)) {
+                result = Result<std::vector<Playlist>>::fail(failure.code, failure.message);
+            } else {
+                std::vector<Playlist> playlists;
+                const auto values = body.value(QStringLiteral("playlist")).toList();
+                playlists.reserve(static_cast<std::size_t>(values.size()));
+                for (const auto& value : values) {
+                    playlists.push_back(playlistFromMap(value.toMap()));
+                }
+                result = Result<std::vector<Playlist>>::ok(std::move(playlists));
+            }
+        }
+
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
+}
+
+void MusicService::dailySongs(SongListCallback callback)
+{
+    io_.submit([this, callback] {
+        applyCookie(config_.getString("music.cookie"));
+
+        Result<std::vector<Song>> result;
+        QVariantMap body;
+        ApiFailure failure;
+        if (!callApi("recommend_songs", {}, body, failure)) {
+            result = Result<std::vector<Song>>::fail(failure.code, failure.message);
+        } else {
+            result = Result<std::vector<Song>>::ok(songsFromList(
+                body.value(QStringLiteral("data")).toMap().value(QStringLiteral("dailySongs"))));
+        }
+
+        dispatcher_->post([callback, result] {
+            if (callback) {
+                callback(result);
+            }
+        });
+    });
 }
 
 } // namespace nmp

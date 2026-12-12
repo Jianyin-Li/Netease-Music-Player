@@ -30,6 +30,8 @@ add_library(nmp-core STATIC
     src/IoExecutor.cpp
     src/MpvPlayer.cpp
     src/MusicService.cpp
+    src/QrCode.cpp
+    ${PROJECT_SOURCE_DIR}/third_party/qrcodegen/qrcodegen.cpp
 )
 
 set_target_properties(nmp-core PROPERTIES
@@ -44,6 +46,7 @@ target_include_directories(nmp-core
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${PROJECT_SOURCE_DIR}/third_party/QCloudMusicApi/QCloudMusicApi
+        ${PROJECT_SOURCE_DIR}/third_party/qrcodegen
 )
 
 target_link_libraries(nmp-core

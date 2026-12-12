@@ -21,7 +21,8 @@
 | `libgl-dev` | Qt Gui 的头文件依赖 |
 | `libmpv-dev` | `mpv/client.h`、`mpv.pc` |
 | `nodejs` | 容器 job 内的 JS action（checkout） |
-| `libgtkmm-4.0-dev` `libadwaita-1-dev` | 启用 GTK 目标时才需要 |
+| `libgtk-4-dev` `libadwaita-1-dev` | GTK 辅版（GTK4 + libadwaita，纯 C API） |
+| `dpkg-dev` | 用 `dpkg-shlibdeps` 计算 .deb 依赖 |
 
 第三方 `QCloudMusicApi` 以 submodule 引入，静态编译；其 `cryptopp` 由
 `cryptopp-cmake` 在 configure 阶段通过 FetchContent 拉取（首次较慢，CI 有
@@ -33,7 +34,30 @@
 # CI 内部等价命令
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+cd build && cpack -G DEB        # 生成两个 .deb
 ```
+
+### 产物
+
+| 路径 | 说明 |
+| --- | --- |
+| `build/app-qt/nmp-qt` | Qt 主版可执行文件 |
+| `build/app-gtk/nmp-gtk` | GTK 辅版可执行文件 |
+| `build/netease-music-player_<ver>_amd64.deb` | Qt 主版包（含 desktop/icon） |
+| `build/netease-music-player-gtk_<ver>_amd64.deb` | GTK 辅版包 |
+
+`.deb` 的 `Depends` 由 `dpkg-shlibdeps` 从二进制实际链接的库算出，因此会带上
+`libmpv2`、`libqt6widgets6` / `libgtk-4-1`、`libadwaita-1-0` 等正确运行时依赖。
+
+安装：
+
+```sh
+sudo apt install ./netease-music-player_0.1.0_amd64.deb
+sudo apt install ./netease-music-player-gtk_0.1.0_amd64.deb
+```
+
+两个包可以共存，桌面菜单里分别是「网易云音乐」和「网易云音乐（GTK）」。
 
 ---
 
@@ -75,17 +99,19 @@ docs/                        面向用户/发布的项目文档
 
 - 改代码、`git commit`、`git push`；
 - `gh run list` / `gh run view --log-failed` 看编译错误；
-- **从 CI 下载构建产物直接运行**：
+- **从 CI 下载构建产物直接运行 / 安装**：
 
   ```sh
   gh run download --branch dev-core            # 解包到 nmp-<sha>/
   chmod +x nmp-*/app-qt/nmp-qt nmp-*/app-gtk/nmp-gtk
   ./nmp-*/app-qt/nmp-qt    # Qt 主版
   ./nmp-*/app-gtk/nmp-gtk   # GTK 辅版
+
+  sudo apt install ./nmp-*/*.deb   # 或直接装包
   ```
 
-  产物是 Debian trixie 下动态链接的二进制，依赖系统 Qt 6.8、libmpv2
-  （本机已装）。无显示器时可先跑 `./nmp-qt --self-test` 验证 Core 与 libmpv。
+  产物是 Debian trixie 下动态链接的二进制，依赖系统 Qt 6.8、GTK4、libadwaita、libmpv2。
+  无显示器时可先跑 `./nmp-qt --self-test` 验证 Core 与 libmpv。
 
 ### 为什么不在本地编译
 

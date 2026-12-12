@@ -153,9 +153,13 @@ Player 层封装 **libmpv**，Qt 主版与 GTK 辅版共用：
 
 ### 6.2 GTK 辅版
 
-- CMake 目标 `app-gtk` 链接 Core + `gtkmm-4.0` + `libadwaita-1`。
-- 注意：一个 CMake 目标不能链接多个 Qt 版本，但 Qt 与 GTK 可以在同一构建系统中作为不同目标共存。`app-gtk` 链接 Core 时会传递引入 `QtCore` / `QtNetwork`，这是已接受的前提，CMake 层面无需特殊处理。
-- libadwaita 的 C++ 绑定（libadwaitamm）还比较年轻，建议 **gtkmm4 负责 GTK 控件，libadwaita 控件直接调用 `adw_*` C API**（真实项目中可行的做法）。
+- CMake 目标 `app-gtk` 链接 Core + `gtk4` + `libadwaita-1`，**全部使用 C API**（不用 gtkmm4）。
+- 原因：libadwaita 没有成熟的 C++ 绑定，gtkmm4 与 `adw_*` 混用时 GTK 容器的所有权语义会打架，
+  早期 MVP 的 gtkmm4 版本在 GNOME 下既不像原生应用也难维护。纯 C API 是 libadwaita 的官方主路径，
+  GNOME HIG 的全部控件（AdwHeaderBar / AdwToolbarView / AdwActionRow / AdwToast / AdwDialog）
+  都可直接使用。
+- 一个 CMake 目标不能链接多个 Qt 版本，但 Qt 与 GTK 可以在同一构建系统中作为不同目标共存。
+  `app-gtk` 链接 Core 时会传递引入 `QtCore` / `QtNetwork`，这是已接受的前提。
 
 ### 6.3 FTXUI 后台
 
@@ -188,10 +192,11 @@ Player 层封装 **libmpv**，Qt 主版与 GTK 辅版共用：
 
 ### 7.2 GTK 辅版
 
-- UI 框架：gtkmm4（GTK4 C++ 绑定）+ libadwaita C API（`adw_*`）。
-- 与 Core 对接：Core 回调通过 `g_idle_add` / `Glib::Dispatcher` 回到 GTK 主循环；GTK 只发命令、刷新界面。
+- UI 框架：GTK4 + libadwaita（C API），`AdwApplication` 负责初始化主题与 HIG 样式。
+- 结构：`AdwApplicationWindow` → `AdwToolbarView`（`AdwHeaderBar` + 底部播放条）→ `GtkListBox` 中的 `AdwActionRow`；登录用 `AdwDialog` + `AdwViewStack`，提示用 `AdwToastOverlay`。
+- 与 Core 对接：Core 回调通过 `g_idle_add` 回到 GTK 主循环；GTK 只发命令、刷新界面。
 - 视觉：使用 libadwaita 控件，保证在 GNOME 下符合 HIG —— 这正是 Qt 版在 GNOME 下难以做到的。
-- 定位：覆盖 GNOME 默认桌面用户；核心链路（搜索、歌单、播放、登录、配置）必须可用，不追求与 Qt 版 100% 功能对齐。
+- 定位：覆盖 GNOME 默认桌面用户；核心链路（搜索、歌单、每日推荐、登录、播放、配置）必须可用，不追求与 Qt 版 100% 功能对齐。
 
 ---
 

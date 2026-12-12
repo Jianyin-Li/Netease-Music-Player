@@ -43,3 +43,37 @@ endif()
 if(NMP_BUILD_TUI)
     add_subdirectory(tool-tui)
 endif()
+
+# ---------------------------------------------------------------------------
+# Packaging: one .deb per frontend, sharing the same core build.
+#   netease-music-player       -> Qt main build
+#   netease-music-player-gtk   -> GTK/GNOME build
+# Dependencies are computed with dpkg-shlibdeps (needs dpkg-dev at build time).
+# ---------------------------------------------------------------------------
+set(_nmp_components "")
+if(NMP_BUILD_QT_APP)
+    list(APPEND _nmp_components qt)
+endif()
+if(NMP_BUILD_GTK_APP)
+    list(APPEND _nmp_components gtk)
+endif()
+
+if(_nmp_components)
+    set(CPACK_GENERATOR "DEB")
+    set(CPACK_PACKAGE_NAME "netease-music-player")
+    set(CPACK_PACKAGE_VENDOR "Jianyin Li")
+    set(CPACK_PACKAGE_CONTACT "Jianyin Li <lixiaotumail@163.com>")
+    set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "网易云音乐客户端（Qt / GTK 双前端，共享 Core）")
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+    set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+    set(CPACK_DEB_COMPONENT_INSTALL ON)
+    set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    set(CPACK_DEBIAN_QT_PACKAGE_NAME "netease-music-player")
+    set(CPACK_DEBIAN_GTK_PACKAGE_NAME "netease-music-player-gtk")
+    set(CPACK_COMPONENT_QT_DISPLAY_NAME "网易云音乐（Qt）")
+    set(CPACK_COMPONENT_GTK_DISPLAY_NAME "网易云音乐（GTK）")
+    set(CPACK_COMPONENTS_ALL ${_nmp_components})
+    include(CPack)
+endif()

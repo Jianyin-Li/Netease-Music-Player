@@ -52,4 +52,24 @@ struct LoginStatus {
     std::string avatarUrl;
 };
 
+/// QR login flow (same behaviour as the official client):
+///   create -> poll check every ~2 s -> Confirmed when the phone taps 确认.
+enum class QrLoginState {
+    Waiting,   // 801: QR shown, not scanned yet
+    Scanned,   // 802: scanned, waiting for confirmation
+    Confirmed, // 803: login accepted, cookies persisted
+    Expired,   // 800: QR expired, ask for a new one
+    Error,
+};
+
+struct QrLoginSession {
+    std::string key;
+    std::string url;
+};
+
+struct QrLoginStatus {
+    QrLoginState state = QrLoginState::Waiting;
+    std::string message;
+};
+
 } // namespace nmp

@@ -1,6 +1,8 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 add_executable(nmp-qt
+    src/LoginDialog.cpp
+    src/LoginDialog.h
     src/MainWindow.cpp
     src/MainWindow.h
     src/main.cpp
@@ -27,4 +29,14 @@ set_tests_properties(nmp-qt-selftest PROPERTIES
     TIMEOUT 30
 )
 
-install(TARGETS nmp-qt RUNTIME DESTINATION bin)
+install(TARGETS nmp-qt RUNTIME DESTINATION bin COMPONENT qt)
+install(FILES
+    ${PROJECT_SOURCE_DIR}/data/org.nmp.NeteaseMusicPlayer.desktop
+    DESTINATION share/applications
+    COMPONENT qt
+)
+install(FILES
+    ${PROJECT_SOURCE_DIR}/data/icons/org.nmp.NeteaseMusicPlayer.svg
+    DESTINATION share/icons/hicolor/scalable/apps
+    COMPONENT qt
+)

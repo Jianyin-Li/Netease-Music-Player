@@ -2,8 +2,8 @@
 
 #include <QMainWindow>
 
-#include <functional>
 #include <string>
+#include <vector>
 
 #include "core/Types.h"
 
@@ -21,11 +21,8 @@ class IPlayerService;
 struct PlayerState;
 } // namespace nmp
 
-/// Qt frontend, MVP surface: search -> pick a track -> resolve URL -> play.
-///
-/// The window is deliberately thin: it owns no music logic, only widgets and
-/// the marshalling of Core callbacks (which Core already delivered on the Qt
-/// main thread through the dispatcher installed in main.cpp).
+/// Qt frontend. The window owns widgets and the authenticated browsing state
+/// (song list vs playlist list); all music logic stays in Core.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -38,18 +35,25 @@ public:
 
 private slots:
     void startSearch();
-    void playSelected(QListWidgetItem* item);
+    void onItemActivated(QListWidgetItem* item);
     void togglePlayPause();
     void onVolumeChanged(int value);
     void onVolumeReleased();
     void onSeekRequested();
+    void onAccountClicked();
+    void onDailyClicked();
+    void onPlaylistsClicked();
+    void refreshAccount();
 
 private:
     void playSong(const nmp::Song& song);
-    void showSearchResult(const nmp::SearchPage& page);
+    void showSongs(const std::vector<nmp::Song>& songs, const QString& statusText);
+    void showPlaylists(const std::vector<nmp::Playlist>& playlists);
+    void openPlaylist(const QString& playlistId);
     void applyState(const nmp::PlayerState& state);
     void applyPosition(const nmp::PlayerState& state);
     void setStatusMessage(const QString& text);
+    void updateAccountButton(bool loggedIn, const std::string& nickname);
 
     static QString formatTime(double seconds);
     static QString displayTitle(const nmp::Song& song);
@@ -60,6 +64,9 @@ private:
 
     QLineEdit* searchEdit_ = nullptr;
     QPushButton* searchButton_ = nullptr;
+    QPushButton* accountButton_ = nullptr;
+    QPushButton* dailyButton_ = nullptr;
+    QPushButton* playlistsButton_ = nullptr;
     QListWidget* resultList_ = nullptr;
 
     QPushButton* playPauseButton_ = nullptr;
@@ -67,4 +74,8 @@ private:
     QSlider* positionSlider_ = nullptr;
     QLabel* timeLabel_ = nullptr;
     QSlider* volumeSlider_ = nullptr;
+
+    std::vector<nmp::Song> songs_;
+    bool songListMode_ = true;
+    bool loggedIn_ = false;
 };

@@ -39,6 +39,16 @@ public:
 
     void loginStatus(LoginCallback callback) override;
 
+    void qrLoginCreate(QrSessionCallback callback) override;
+    void qrLoginCheck(const std::string& key, QrStatusCallback callback) override;
+    void loginCellphone(const std::string& phone,
+                        const std::string& password,
+                        LoginCallback callback) override;
+    void loginWithCookie(const std::string& cookie, LoginCallback callback) override;
+    void logout(LoginCallback callback) override;
+    void userPlaylists(PlaylistsCallback callback) override;
+    void dailySongs(SongListCallback callback) override;
+
     void setCookie(const std::string& cookie) override;
     std::string cookie() const override;
 
