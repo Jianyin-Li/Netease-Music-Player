@@ -34,11 +34,12 @@ jobs:
             ninja-build \
             pkg-config \
             dpkg-dev \
+            file \
+            fakeroot \
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl-dev \
             libmpv-dev \
-            libgtkmm-4.0-dev \
             libadwaita-1-dev
 
       - uses: actions/checkout@v4
