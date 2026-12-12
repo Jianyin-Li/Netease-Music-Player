@@ -99,8 +99,6 @@ docs/                        面向用户/发布的项目文档
 ## 4. 本地能做什么
 
 - 改代码、`git commit`、`git push`；
-- 若 `git push` 报 `Permission denied (publickey)`（gpg-agent 锁了）或 ssh 不可达，
-  用 `scripts/push.py` 走 `api.github.com` 推送，远程 SHA 与本地完全一致；
 - `gh run list` / `gh run view --log-failed` 看编译错误；
 - **从 CI 下载构建产物直接运行 / 安装**：
 
