@@ -69,7 +69,7 @@ sudo apt install ./netease-music-player-gtk_0.1.0_amd64.deb
 | `libqt6core6t64` `libqt6gui6` `libqt6widgets6` `libqt6network6` | 已装 | Qt 主版 |
 | `libqt6dbus6` | 已装 | MPRIS 桌面集成（后续） |
 | `libgl1`、`libqxcb.so`、`qt6-wayland`、`qt6-gtk-platformtheme` | 已装 | Qt 平台插件 |
-| `libgtkmm-4.0-0`、`libadwaita-1-0` | 已装 | GTK 辅版 |
+| `libadwaita-1-0`、`libgtk-4-1` | 已装 | GTK 辅版 |
 | `libpulse0` | 已装 | 音频输出（PulseAudio / PipeWire 兼容层） |
 
 ```sh

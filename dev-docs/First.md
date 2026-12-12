@@ -13,7 +13,7 @@
 | 部分 | 定位 | 技术栈 | 目标 |
 | --- | --- | --- | --- |
 | app-qt | 主力，全功能 | Qt Widgets / Qt Quick | 跨平台一致，优先完成 |
-| app-gtk | GNOME 系覆盖 | gtkmm4 + libadwaita (C API) | 视觉与交互贴合 GNOME HIG，核心链路可用 |
+| app-gtk | GNOME 系覆盖 | GTK4 + libadwaita（C API） | 视觉与交互贴合 GNOME HIG，核心链路可用 |
 | Core | 与 GUI 框架无关 | C++ / QCloudMusicApi / libmpv | 唯一业务实现，被三个前端共享 |
 | tool-tui | 后台/诊断工具 | FTXUI | 配置、连通性、登录态、后端切换、缓存，不做播放 |
 
@@ -32,7 +32,7 @@
 
 - 主环境是 Debian 13 + GNOME，GNOME 默认技术栈是 **GTK4 + libadwaita**。
 - Qt 应用在 GNOME 下“能跑”，但视觉一致性和 HIG 贴合度有硬伤：GTK4 应用若不用 libadwaita 会和系统主题割裂；而 Qt 应用要“看起来像 GNOME 原生应用”目前没有成熟兼容层。
-- 反向看，**GTK4 + gtkmm4 + libadwaita (C API)** 是官方 battle-tested 的 GNOME 技术栈，Ubuntu 22.04 / 24.04 已预装 gtkmm4，在真实 C++ 项目中已验证可用。
+- 反向看，**GTK4 + libadwaita** 是 GNOME 官方技术栈，控件库直接由 GNOME 维护，HIG 一致性最有保障。
 
 ### 2.3 GTK 辅版的边界
 
@@ -50,7 +50,7 @@ GTK 辅版**不是功能对等**的实现，而是「GNOME 用户有一个视觉
 ┌─────────────────────────────────────────────┐
 │ GUI 层                                       │
 │   Qt 主版 (Qt Widgets/QML)  ← 全功能         │
-│   GTK 辅版 (gtkmm4 + libadwaita C API)      │
+│   GTK 辅版 (GTK4 + libadwaita C API)        │
 ├─────────────────────────────────────────────┤
 │ App Core（与 GUI 框架无关）                   │
 │   IMusicService / IPlayerService / IConfig   │
@@ -230,7 +230,7 @@ FTXUI 工具**不做播放**。职责：
 1. **Core 层骨架**：`IMusicService` / `IPlayerService` / `IConfigService` 三个抽象类 + 线程池 + `QCoreApplication` 初始化逻辑。
 2. **Qt 主版 MVP**：搜索 → 歌单 → 获取 URL → libmpv 播放 → 播放状态刷新。先跑通这条链路，它验证 Core 与 Player 的全部关键接口。
    已补齐登录（二维码 / 手机号密码 / Cookie 导入）、每日推荐、我的歌单与滚动歌词。
-3. **GTK 辅版 MVP**：复用 Core，gtkmm4 + libadwaita 实现同样的核心链路，验证 `g_idle_add` 回主循环的线程模型。
+3. **GTK 辅版 MVP**：复用 Core，GTK4 + libadwaita 实现同样的核心链路，验证 `g_idle_add` 回主循环的线程模型。
 4. **FTXUI 后台**：Core 稳定后加入，成本很低。
 5. **可选后端**：mpv IPC / MPD 作为 `IPlayerService` 的替代实现，按需加入。
 
