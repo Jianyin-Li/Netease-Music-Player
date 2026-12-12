@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/IPlayerService.h"
 #include "core/Lyric.h"
 #include "core/Types.h"
 
@@ -15,6 +16,8 @@ class QListWidget;
 class QListWidgetItem;
 class QPushButton;
 class QSlider;
+
+class MprisService;
 
 namespace nmp {
 class IConfigService;
@@ -35,6 +38,21 @@ public:
                QWidget* parent = nullptr);
     ~MainWindow() override;
 
+    /// MPRIS adaptor surface (org.mpris.MediaPlayer2.Player).
+    nmp::PlayerState mprisState() const;
+    nmp::Song currentSong() const;
+    bool canGoNext() const;
+    bool canGoPrevious() const;
+    void mprisPlay();
+    void mprisPause();
+    void mprisPlayPause();
+    void mprisStop();
+    void mprisNext();
+    void mprisPrevious();
+    void mprisSeekTo(double seconds);
+    void mprisSetVolume(int volume);
+    void mprisRaise();
+
 private slots:
     void startSearch();
     void onItemActivated(QListWidgetItem* item);
@@ -52,6 +70,9 @@ protected:
 
 private:
     void playSong(const nmp::Song& song);
+    void playIndex(int index);
+    void playNext();
+    void playPrevious();
     void showSongs(const std::vector<nmp::Song>& songs, const QString& statusText);
     void showPlaylists(const std::vector<nmp::Playlist>& playlists);
     void openPlaylist(const QString& playlistId);
@@ -75,7 +96,9 @@ private:
     QPushButton* playlistsButton_ = nullptr;
     QListWidget* resultList_ = nullptr;
 
+    QPushButton* playPreviousButton_ = nullptr;
     QPushButton* playPauseButton_ = nullptr;
+    QPushButton* playNextButton_ = nullptr;
     QLabel* nowPlayingLabel_ = nullptr;
     QLabel* lyricLabel_ = nullptr;
     QSlider* positionSlider_ = nullptr;
@@ -84,8 +107,15 @@ private:
 
     std::vector<nmp::Song> songs_;
     std::vector<nmp::LyricLine> lyricLines_;
+    nmp::Song currentSong_;
     std::string currentSongId_;
+    std::string currentUrl_;
+    int currentIndex_ = -1;
     int lyricIndex_ = -1;
     bool songListMode_ = true;
     bool loggedIn_ = false;
+
+#ifdef NMP_HAS_MPRIS
+    MprisService* mpris_ = nullptr;
+#endif
 };

@@ -11,6 +11,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSlider>
+#include <QStyle>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -20,6 +21,9 @@
 #include <utility>
 
 #include "LoginDialog.h"
+#ifdef NMP_HAS_MPRIS
+#include "Mpris.h"
+#endif
 #include "core/IConfigService.h"
 #include "core/IMusicService.h"
 #include "core/IPlayerService.h"
@@ -85,9 +89,21 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     auto* transport = new QHBoxLayout;
     transport->setSpacing(10);
 
+    playPreviousButton_ = new QPushButton(central);
+    playPreviousButton_->setIcon(style()->standardIcon(QStyle::SP_MediaSkipBackward));
+    playPreviousButton_->setToolTip(QStringLiteral("上一曲"));
+    playPreviousButton_->setFixedWidth(32);
+    transport->addWidget(playPreviousButton_);
+
     playPauseButton_ = new QPushButton(QStringLiteral("播放"), central);
     playPauseButton_->setFixedWidth(72);
     transport->addWidget(playPauseButton_);
+
+    playNextButton_ = new QPushButton(central);
+    playNextButton_->setIcon(style()->standardIcon(QStyle::SP_MediaSkipForward));
+    playNextButton_->setToolTip(QStringLiteral("下一曲"));
+    playNextButton_->setFixedWidth(32);
+    transport->addWidget(playNextButton_);
 
     auto* infoBox = new QVBoxLayout;
     infoBox->setSpacing(2);
@@ -129,7 +145,9 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     connect(searchButton_, &QPushButton::clicked, this, &MainWindow::startSearch);
     connect(searchEdit_, &QLineEdit::returnPressed, this, &MainWindow::startSearch);
     connect(resultList_, &QListWidget::itemDoubleClicked, this, &MainWindow::onItemActivated);
+    connect(playPreviousButton_, &QPushButton::clicked, this, &MainWindow::playPrevious);
     connect(playPauseButton_, &QPushButton::clicked, this, &MainWindow::togglePlayPause);
+    connect(playNextButton_, &QPushButton::clicked, this, &MainWindow::playNext);
     connect(positionSlider_, &QSlider::sliderReleased, this, &MainWindow::onSeekRequested);
     connect(volumeSlider_, &QSlider::valueChanged, this, &MainWindow::onVolumeChanged);
     connect(volumeSlider_, &QSlider::sliderReleased, this, &MainWindow::onVolumeReleased);
@@ -156,6 +174,10 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     } else {
         setStatusMessage(QStringLiteral("就绪"));
     }
+
+#ifdef NMP_HAS_MPRIS
+    mpris_ = new MprisService(this, this);
+#endif
 
     searchEdit_->setFocus();
     refreshAccount();
@@ -191,6 +213,7 @@ void MainWindow::showSongs(const std::vector<nmp::Song>& songs, const QString& s
     resultList_->clear();
     songs_ = songs;
     songListMode_ = true;
+    currentIndex_ = -1;
 
     for (const auto& song : songs_) {
         auto* item = new QListWidgetItem(displayTitle(song), resultList_);
@@ -205,6 +228,7 @@ void MainWindow::showPlaylists(const std::vector<nmp::Playlist>& playlists)
     resultList_->clear();
     songs_.clear();
     songListMode_ = false;
+    currentIndex_ = -1;
 
     for (const auto& playlist : playlists) {
         auto* item = new QListWidgetItem(
@@ -229,11 +253,32 @@ void MainWindow::onItemActivated(QListWidgetItem* item)
         return;
     }
 
-    const int row = resultList_->row(item);
-    if (row < 0 || static_cast<std::size_t>(row) >= songs_.size()) {
+    playIndex(resultList_->row(item));
+}
+
+void MainWindow::playIndex(int index)
+{
+    if (index < 0 || static_cast<std::size_t>(index) >= songs_.size()) {
         return;
     }
-    playSong(songs_[static_cast<std::size_t>(row)]);
+    currentIndex_ = index;
+    playSong(songs_[static_cast<std::size_t>(index)]);
+}
+
+void MainWindow::playNext()
+{
+    if (canGoNext()) {
+        playIndex(currentIndex_ + 1);
+    }
+}
+
+void MainWindow::playPrevious()
+{
+    if (currentIndex_ > 0) {
+        playIndex(currentIndex_ - 1);
+        return;
+    }
+    player_.seek(0.0);
 }
 
 void MainWindow::openPlaylist(const QString& playlistId)
@@ -259,9 +304,16 @@ void MainWindow::playSong(const nmp::Song& song)
     setStatusMessage(QStringLiteral("获取播放地址…"));
 
     currentSongId_ = song.id;
+    currentSong_ = song;
+    currentUrl_.clear();
     lyricLines_.clear();
     lyricIndex_ = -1;
     lyricLabel_->clear();
+#ifdef NMP_HAS_MPRIS
+    if (mpris_ != nullptr) {
+        mpris_->notifyPlayerState();
+    }
+#endif
 
     music_.songUrl(song.id,
                    level,
@@ -272,6 +324,7 @@ void MainWindow::playSong(const nmp::Song& song)
                            return;
                        }
                        nowPlayingLabel_->setText(displayTitle(song));
+                       currentUrl_ = result.value.url;
                        player_.play(result.value.url);
                        setStatusMessage(QStringLiteral("正在播放"));
                    });
@@ -330,6 +383,12 @@ void MainWindow::applyState(const nmp::PlayerState& state)
     }
     timeLabel_->setText(QStringLiteral("%1 / %2")
                             .arg(formatTime(state.positionSec), formatTime(state.durationSec)));
+
+#ifdef NMP_HAS_MPRIS
+    if (mpris_ != nullptr) {
+        mpris_->notifyPlayerState();
+    }
+#endif
 }
 
 void MainWindow::applyPosition(const nmp::PlayerState& state)
@@ -471,6 +530,83 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
 void MainWindow::setStatusMessage(const QString& text)
 {
     statusBar()->showMessage(text);
+}
+
+nmp::PlayerState MainWindow::mprisState() const
+{
+    return player_.state();
+}
+
+nmp::Song MainWindow::currentSong() const
+{
+    return currentSong_;
+}
+
+bool MainWindow::canGoNext() const
+{
+    return currentIndex_ >= 0
+        && currentIndex_ + 1 < static_cast<int>(songs_.size());
+}
+
+bool MainWindow::canGoPrevious() const
+{
+    return currentIndex_ > 0;
+}
+
+void MainWindow::mprisPlay()
+{
+    const nmp::PlayerState state = player_.state();
+    if (state.status == nmp::PlaybackStatus::Paused) {
+        player_.resume();
+    } else if ((state.status == nmp::PlaybackStatus::Stopped
+                || state.status == nmp::PlaybackStatus::Idle)
+               && !currentUrl_.empty()) {
+        player_.play(currentUrl_);
+    }
+}
+
+void MainWindow::mprisPause()
+{
+    player_.pause();
+}
+
+void MainWindow::mprisPlayPause()
+{
+    togglePlayPause();
+}
+
+void MainWindow::mprisStop()
+{
+    player_.stop();
+}
+
+void MainWindow::mprisNext()
+{
+    playNext();
+}
+
+void MainWindow::mprisPrevious()
+{
+    playPrevious();
+}
+
+void MainWindow::mprisSeekTo(double seconds)
+{
+    const double duration = player_.state().durationSec;
+    player_.seek(std::clamp(seconds, 0.0, duration > 0.0 ? duration : seconds));
+}
+
+void MainWindow::mprisSetVolume(int volume)
+{
+    volumeSlider_->setValue(std::clamp(volume, 0, 100));
+    config_.setInt("playback.volume", volumeSlider_->value());
+}
+
+void MainWindow::mprisRaise()
+{
+    show();
+    raise();
+    activateWindow();
 }
 
 QString MainWindow::formatTime(double seconds)

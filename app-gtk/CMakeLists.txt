@@ -4,6 +4,8 @@ pkg_check_modules(ADWAITA REQUIRED IMPORTED_TARGET libadwaita-1)
 
 add_executable(nmp-gtk
     src/main.cpp
+    src/Mpris.cpp
+    src/Mpris.h
 )
 
 set_target_properties(nmp-gtk PROPERTIES

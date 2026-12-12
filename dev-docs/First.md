@@ -1,4 +1,6 @@
-# 网易云音乐播放器 — 架构方向（草案）
+# Simple NE Music — 架构方向（草案）
+
+> 原项目名 Netease Music Player，现统一为 **Simple NE Music**（包名 `simple-ne-music` / `simple-ne-music-gtk`，二进制与 App ID 同步）。
 
 > 状态：设计草案，未开始编码
 > 日期：2026-12-12
@@ -192,7 +194,7 @@ Player 层封装 **libmpv**，Qt 主版与 GTK 辅版共用：
 ### 7.1 Qt 主版
 
 - UI 框架：Qt Widgets 或 Qt Quick，按界面灵活度需求选择；Core 的异步回调适配为 Qt 信号槽。
-- 媒体键 / 桌面集成：Qt 平台抽象，或单独实现 MPRIS（Linux）/ SMTC（Windows）。
+- 桌面集成：`app-qt/src/Mpris.{h,cpp}` 用 QtDBus 实现 MPRIS v2（`org.mpris.MediaPlayer2.simplene`），暴露 `org.mpris.MediaPlayer2` 与 `.Player` 两个接口。
 - 目标：全功能、跨平台一致、优先完成。
 
 ### 7.2 GTK 辅版
@@ -200,14 +202,17 @@ Player 层封装 **libmpv**，Qt 主版与 GTK 辅版共用：
 - UI 框架：GTK4 + libadwaita（C API），`AdwApplication` 负责初始化主题与 HIG 样式。
 - 结构：`AdwApplicationWindow` → `AdwToolbarView`（`AdwHeaderBar` + 底部播放条）→ `GtkListBox` 中的 `AdwActionRow`；登录用 `AdwDialog` + `AdwViewStack`，提示用 `AdwToastOverlay`。
 - 与 Core 对接：Core 回调通过 `g_idle_add` 回到 GTK 主循环；GTK 只发命令、刷新界面。
+- 桌面集成：`app-gtk/src/Mpris.{h,cpp}` 用 GDBus 实现同款 MPRIS v2，总线名 `org.mpris.MediaPlayer2.simplene.gtk`，与 Qt 版并存不冲突。
 - 视觉：使用 libadwaita 控件，保证在 GNOME 下符合 HIG —— 这正是 Qt 版在 GNOME 下难以做到的。
 - 定位：覆盖 GNOME 默认桌面用户；核心链路（搜索、歌单、每日推荐、登录、播放、配置）必须可用，不追求与 Qt 版 100% 功能对齐。
 
 ### 7.3 功能对照（参考 go-musicfox）
 
-已落地：二维码 / 手机号 / Cookie 登录与 Cookie 持久化、搜索、我的歌单、每日推荐、播放 / 暂停 / 拖动、音量持久化、LRC 歌词（含翻译）、音质配置（`music.level`）。
+已落地：二维码 / 手机号 / Cookie 登录与 Cookie 持久化、搜索、我的歌单、每日推荐、播放 / 暂停 / 上一曲 / 下一曲（以当前列表为队列）、拖动与音量持久化、LRC 歌词（含翻译）、音质配置（`music.level`）、MPRIS v2。
 
-后续按价值排序：播放队列与上一曲 / 下一曲、播放模式（单曲 / 随机）、喜欢与收藏、缓存 / 离线、MPRIS 与媒体键、评论与 DJ 节目。这些都不阻塞当前 MVP。
+登录说明：网易对扫码登录有设备风控，手机端可能提示「检测到当前设备环境异常 本次操作已拦截」。这不是客户端 bug，推荐在浏览器登录 `music.163.com` 后导出含 `MUSIC_U` 的 Cookie 导入。
+
+后续按价值排序：播放模式（单曲 / 随机）、喜欢与收藏、缓存 / 离线、评论与 DJ 节目。
 
 ---
 

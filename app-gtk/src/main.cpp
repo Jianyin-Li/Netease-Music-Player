@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "Mpris.h"
 #include "core/Core.h"
 #include "core/Lyric.h"
 #include "core/QrCode.h"
@@ -18,7 +19,9 @@ struct AppState {
 
     GtkWidget* search = nullptr;
     GtkWidget* list = nullptr;
+    GtkWidget* playPreviousButton = nullptr;
     GtkWidget* playButton = nullptr;
+    GtkWidget* playNextButton = nullptr;
     GtkWidget* position = nullptr;
     GtkWidget* volume = nullptr;
     GtkWidget* timeLabel = nullptr;
@@ -40,13 +43,20 @@ struct AppState {
     std::string qrKey;
     guint qrTimer = 0;
 
+    nmp::Song currentSong;
     std::string currentSongId;
+    std::string currentUrl;
+    int currentIndex = -1;
     int lyricIndex = -1;
     bool songListMode = true;
     bool loggedIn = false;
     bool hasQr = false;
     bool updatingPosition = false;
     bool updatingVolume = false;
+
+    nmp::gtk::MprisService* mpris = nullptr;
+    nmp::PlaybackStatus lastMprisStatus = nmp::PlaybackStatus::Idle;
+    int lastMprisVolume = -1;
 };
 
 AppState g;
@@ -138,6 +148,7 @@ void showSongs(const std::vector<nmp::Song>& songs, const std::string& status)
 {
     clearList();
     g.songs = songs;
+    g.currentIndex = -1;
     g.songListMode = true;
 
     for (const auto& song : songs) {
@@ -155,6 +166,7 @@ void showPlaylists(const std::vector<nmp::Playlist>& playlists)
 {
     clearList();
     g.songs.clear();
+    g.currentIndex = -1;
     g.songListMode = false;
 
     for (const auto& playlist : playlists) {
@@ -220,6 +232,13 @@ void updateTransport(const nmp::PlayerState& state)
     gtk_label_set_text(GTK_LABEL(g.timeLabel), time.c_str());
     updateLyric(state.positionSec);
 
+    if (g.mpris != nullptr
+        && (state.status != g.lastMprisStatus || state.volume != g.lastMprisVolume)) {
+        g.lastMprisStatus = state.status;
+        g.lastMprisVolume = state.volume;
+        g.mpris->notify();
+    }
+
     if (state.durationSec > 0.5 && !g.updatingPosition) {
         GtkAdjustment* adjustment = gtk_range_get_adjustment(GTK_RANGE(g.position));
         const double value = state.positionSec > state.durationSec ? state.durationSec
@@ -239,9 +258,14 @@ void playSong(const nmp::Song& song)
     gtk_label_set_text(GTK_LABEL(g.nowPlaying), title.c_str());
     gtk_label_set_text(GTK_LABEL(g.lyric), "");
 
+    g.currentSong = song;
     g.currentSongId = song.id;
+    g.currentUrl.clear();
     g.lyricLines.clear();
     g.lyricIndex = -1;
+    if (g.mpris != nullptr) {
+        g.mpris->notify();
+    }
 
     const std::string level = config().getString("music.level", "exhigh");
     const std::string id = song.id;
@@ -250,6 +274,7 @@ void playSong(const nmp::Song& song)
             toast("无法播放：" + result.message);
             return;
         }
+        g.currentUrl = result.value.url;
         player().play(result.value.url);
     });
 
@@ -263,6 +288,109 @@ void playSong(const nmp::Song& song)
     });
 }
 
+void playIndex(int index)
+{
+    if (index < 0 || static_cast<std::size_t>(index) >= g.songs.size()) {
+        return;
+    }
+    g.currentIndex = index;
+    playSong(g.songs[static_cast<std::size_t>(index)]);
+}
+
+void playNext()
+{
+    if (g.currentIndex >= 0 && static_cast<std::size_t>(g.currentIndex) + 1 < g.songs.size()) {
+        playIndex(g.currentIndex + 1);
+    }
+}
+
+void playPrevious()
+{
+    if (g.currentIndex > 0) {
+        playIndex(g.currentIndex - 1);
+        return;
+    }
+    player().seek(0.0);
+}
+
+void onPreviousClicked(GtkButton*, gpointer)
+{
+    playPrevious();
+}
+
+void onNextClicked(GtkButton*, gpointer)
+{
+    playNext();
+}
+
+void onPlayClicked(GtkButton*, gpointer);
+
+nmp::gtk::MprisSnapshot mprisSnapshot()
+{
+    nmp::gtk::MprisSnapshot snapshot;
+    const nmp::PlayerState state = player().state();
+    switch (state.status) {
+    case nmp::PlaybackStatus::Playing:
+        snapshot.playbackStatus = "Playing";
+        break;
+    case nmp::PlaybackStatus::Paused:
+        snapshot.playbackStatus = "Paused";
+        break;
+    default:
+        snapshot.playbackStatus = "Stopped";
+        break;
+    }
+
+    const nmp::Song& song = g.currentSong;
+    snapshot.trackId = song.id;
+    snapshot.title = song.name;
+    snapshot.artists = song.artists;
+    snapshot.album = song.album;
+    snapshot.artUrl = song.coverUrl;
+    snapshot.lengthUs = static_cast<long long>(song.durationMs) * 1000;
+    snapshot.positionSec = state.positionSec;
+    snapshot.volume = state.volume;
+    snapshot.canPlay = !g.currentUrl.empty() || !song.id.empty();
+    snapshot.canGoNext =
+        g.currentIndex >= 0 && static_cast<std::size_t>(g.currentIndex) + 1 < g.songs.size();
+    snapshot.canGoPrevious = g.currentIndex > 0;
+    return snapshot;
+}
+
+nmp::gtk::MprisActions mprisActions()
+{
+    nmp::gtk::MprisActions actions;
+    actions.play = [] {
+        if (player().state().status != nmp::PlaybackStatus::Playing && !g.currentUrl.empty()) {
+            player().play(g.currentUrl);
+        }
+    };
+    actions.pause = [] { player().pause(); };
+    actions.playPause = [] { onPlayClicked(nullptr, nullptr); };
+    actions.stop = [] { player().stop(); };
+    actions.next = [] { playNext(); };
+    actions.previous = [] { playPrevious(); };
+    actions.seekTo = [](double seconds) {
+        const double duration = player().state().durationSec;
+        player().seek(seconds < 0.0 ? 0.0 : (duration > 0.0 && seconds > duration ? duration : seconds));
+    };
+    actions.setVolume = [](int volume) {
+        const int clamped = volume < 0 ? 0 : (volume > 100 ? 100 : volume);
+        g.updatingVolume = true;
+        gtk_range_set_value(GTK_RANGE(g.volume), clamped);
+        g.updatingVolume = false;
+        player().setVolume(clamped);
+        config().setInt("playback.volume", clamped);
+    };
+    actions.raise = [] {
+        if (g.window != nullptr) {
+            gtk_window_present(GTK_WINDOW(g.window));
+        }
+    };
+    actions.quit = [] { g_application_quit(G_APPLICATION(g.app)); };
+    return actions;
+}
+
 void onPlayClicked(GtkButton*, gpointer)
 {
     const nmp::PlayerState state = player().state();
@@ -271,9 +399,13 @@ void onPlayClicked(GtkButton*, gpointer)
         player().pause();
         break;
     case nmp::PlaybackStatus::Paused:
+        player().resume();
+        break;
     case nmp::PlaybackStatus::Stopped:
     case nmp::PlaybackStatus::Idle:
-        player().resume();
+        if (!g.currentUrl.empty()) {
+            player().play(g.currentUrl);
+        }
         break;
     default:
         break;
@@ -325,11 +457,7 @@ void onRowActivated(GtkListBox*, GtkListBoxRow* row, gpointer)
         return;
     }
 
-    const int index = gtk_list_box_row_get_index(row);
-    if (index < 0 || static_cast<std::size_t>(index) >= g.songs.size()) {
-        return;
-    }
-    playSong(g.songs[static_cast<std::size_t>(index)]);
+    playIndex(gtk_list_box_row_get_index(row));
 }
 
 void startSearch()
@@ -682,7 +810,7 @@ void openLoginDialog()
     }
 
     AdwDialog* dialog = ADW_DIALOG(adw_dialog_new());
-    adw_dialog_set_title(dialog, "登录网易云音乐");
+    adw_dialog_set_title(dialog, "登录 Simple NE Music");
     adw_dialog_set_content_width(dialog, 420);
     adw_dialog_set_content_height(dialog, 520);
 
@@ -759,6 +887,7 @@ void doLogout()
         updateAccountMenu(false);
         clearList();
         g.songs.clear();
+        g.currentIndex = -1;
         toast("已退出登录");
     });
 }
@@ -864,12 +993,26 @@ void buildWindow(AdwApplication* app)
     gtk_widget_set_margin_top(bar, 6);
     gtk_widget_set_margin_bottom(bar, 6);
 
+    g.playPreviousButton = gtk_button_new_from_icon_name("media-skip-backward-symbolic");
+    gtk_widget_add_css_class(g.playPreviousButton, "circular");
+    gtk_widget_add_css_class(g.playPreviousButton, "flat");
+    gtk_widget_set_tooltip_text(g.playPreviousButton, "上一曲");
+    g_signal_connect(g.playPreviousButton, "clicked", G_CALLBACK(onPreviousClicked), nullptr);
+    gtk_box_append(GTK_BOX(bar), g.playPreviousButton);
+
     g.playButton = gtk_button_new_from_icon_name("media-playback-start-symbolic");
     gtk_widget_add_css_class(g.playButton, "circular");
     gtk_widget_add_css_class(g.playButton, "flat");
     gtk_widget_set_tooltip_text(g.playButton, "播放 / 暂停");
     g_signal_connect(g.playButton, "clicked", G_CALLBACK(onPlayClicked), nullptr);
     gtk_box_append(GTK_BOX(bar), g.playButton);
+
+    g.playNextButton = gtk_button_new_from_icon_name("media-skip-forward-symbolic");
+    gtk_widget_add_css_class(g.playNextButton, "circular");
+    gtk_widget_add_css_class(g.playNextButton, "flat");
+    gtk_widget_set_tooltip_text(g.playNextButton, "下一曲");
+    g_signal_connect(g.playNextButton, "clicked", G_CALLBACK(onNextClicked), nullptr);
+    gtk_box_append(GTK_BOX(bar), g.playNextButton);
 
     GtkWidget* info = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_widget_set_size_request(info, 220, -1);
@@ -934,6 +1077,10 @@ void buildWindow(AdwApplication* app)
         toast("播放后端初始化失败：" + error);
     }
 
+    g.mpris = new nmp::gtk::MprisService(mprisSnapshot, mprisActions());
+    g.mpris->start("org.mpris.MediaPlayer2.simplene.gtk",
+                   "io.github.jianyin.SimpleNeMusic.Gtk");
+
     refreshAccount();
     gtk_window_present(GTK_WINDOW(window));
 }
@@ -956,6 +1103,8 @@ void onShutdown(GtkApplication*, gpointer)
     player().setStateCallback(nullptr);
     player().setPositionCallback(nullptr);
     stopQrPolling();
+    delete g.mpris;
+    g.mpris = nullptr;
 }
 
 } // namespace

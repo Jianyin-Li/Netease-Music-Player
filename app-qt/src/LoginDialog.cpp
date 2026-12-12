@@ -36,7 +36,7 @@ LoginDialog::LoginDialog(nmp::IMusicService& music, QWidget* parent)
     , music_(music)
     , pollTimer_(new QTimer(this))
 {
-    setWindowTitle(QStringLiteral("登录网易云音乐"));
+    setWindowTitle(QStringLiteral("登录 Simple NE Music"));
     resize(420, 460);
 
     auto* tabs = new QTabWidget(this);

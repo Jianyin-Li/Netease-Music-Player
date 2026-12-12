@@ -1,11 +1,18 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
+set(NMP_QT_MPRIS_SOURCES "")
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    list(APPEND NMP_QT_MPRIS_SOURCES src/Mpris.cpp src/Mpris.h)
+endif()
+
 add_executable(nmp-qt
     src/LoginDialog.cpp
     src/LoginDialog.h
     src/MainWindow.cpp
     src/MainWindow.h
     src/main.cpp
+    ${NMP_QT_MPRIS_SOURCES}
 )
 
 set_target_properties(nmp-qt PROPERTIES
@@ -19,6 +26,11 @@ target_link_libraries(nmp-qt PRIVATE
     nmp-core
     Qt6::Widgets
 )
+
+if(UNIX AND NOT APPLE)
+    target_link_libraries(nmp-qt PRIVATE Qt6::DBus)
+    target_compile_definitions(nmp-qt PRIVATE NMP_HAS_MPRIS=1)
+endif()
 
 target_compile_options(nmp-qt PRIVATE -Wall -Wextra -Wpedantic)
 
