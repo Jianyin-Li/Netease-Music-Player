@@ -79,12 +79,13 @@ docs/                        面向用户/发布的项目文档
 
   ```sh
   gh run download --branch dev-core            # 解包到 nmp-<sha>/
-  chmod +x nmp-*/nmp-qt nmp-*/nmp-gtk
-  ./nmp-*/nmp-qt    # Qt 主版
-  ./nmp-*/nmp-gtk   # GTK 辅版
+  chmod +x nmp-*/app-qt/nmp-qt nmp-*/app-gtk/nmp-gtk
+  ./nmp-*/app-qt/nmp-qt    # Qt 主版
+  ./nmp-*/app-gtk/nmp-gtk   # GTK 辅版
   ```
 
-  产物是 Debian trixie 下动态链接的二进制，运行前确认已装 `libmpv2`。
+  产物是 Debian trixie 下动态链接的二进制，依赖系统 Qt 6.8、libmpv2
+  （本机已装）。无显示器时可先跑 `./nmp-qt --self-test` 验证 Core 与 libmpv。
 
 ### 为什么不在本地编译
 

@@ -2,6 +2,7 @@
 
 #include <mpv/client.h>
 
+#include <clocale>
 #include <cstring>
 #include <utility>
 
@@ -35,6 +36,10 @@ bool MpvPlayer::init(std::string* error)
 
 bool MpvPlayer::ensureInitialized(std::string* error)
 {
+    // libmpv refuses to create a core unless LC_NUMERIC is "C"; both frontends
+    // (and the user's environment) may have set it to a locale with commas.
+    std::setlocale(LC_NUMERIC, "C");
+
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
         if (mpv_ != nullptr) {

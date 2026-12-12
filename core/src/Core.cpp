@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 
+#include <clocale>
 #include <memory>
 #include <string>
 #include <utility>
@@ -90,6 +91,9 @@ bool Core::init(int argc, char** argv)
     if (d_->initialized) {
         return true;
     }
+
+    // libmpv requires LC_NUMERIC=C. Do it before any frontend can override it.
+    std::setlocale(LC_NUMERIC, "C");
 
     // The GTK and FTXUI frontends have no Qt application object; QCloudMusicApi
     // needs one for its nested event loop.
