@@ -36,7 +36,9 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl-dev \
-            libmpv-dev
+            libmpv-dev \
+            libgtkmm-4.0-dev \
+            libadwaita-1-dev
 
       - uses: actions/checkout@v4
         with:
@@ -47,7 +49,7 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DNMP_BUILD_QT_APP=ON \
-            -DNMP_BUILD_GTK_APP=OFF \
+            -DNMP_BUILD_GTK_APP=ON \
             -DNMP_BUILD_TUI=OFF
 
       - name: Build
