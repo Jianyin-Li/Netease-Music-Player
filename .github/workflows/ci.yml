@@ -57,3 +57,12 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: nmp-${{ github.sha }}
+          path: |
+            build/app-qt/nmp-qt
+            build/app-gtk/nmp-gtk
+          if-no-files-found: error

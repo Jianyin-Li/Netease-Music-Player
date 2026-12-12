@@ -75,8 +75,16 @@ docs/                        面向用户/发布的项目文档
 
 - 改代码、`git commit`、`git push`；
 - `gh run list` / `gh run view --log-failed` 看编译错误；
-- 本地运行二进制（`./build/app-qt/nmp-qt`），前提是已有 CI 产物或他人构建——
-  本地不自行编译。
+- **从 CI 下载构建产物直接运行**：
+
+  ```sh
+  gh run download --branch dev-core            # 解包到 nmp-<sha>/
+  chmod +x nmp-*/nmp-qt nmp-*/nmp-gtk
+  ./nmp-*/nmp-qt    # Qt 主版
+  ./nmp-*/nmp-gtk   # GTK 辅版
+  ```
+
+  产物是 Debian trixie 下动态链接的二进制，运行前确认已装 `libmpv2`。
 
 ### 为什么不在本地编译
 
