@@ -42,14 +42,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Cache cryptopp build
-        uses: actions/cache@v4
-        with:
-          path: build/_deps
-          key: cryptopp-${{ runner.os }}-${{ hashFiles('third_party/QCloudMusicApi/3rdparty/cryptopp-cmake/**') }}
-          restore-keys: |
-            cryptopp-${{ runner.os }}-
-
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja \
@@ -60,3 +52,6 @@ jobs:
 
       - name: Build
         run: cmake --build build --parallel "$(nproc)"
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

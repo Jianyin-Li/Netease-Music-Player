@@ -19,4 +19,12 @@ target_link_libraries(nmp-qt PRIVATE
 
 target_compile_options(nmp-qt PRIVATE -Wall -Wextra -Wpedantic)
 
+# Headless smoke test: no display, no network. Keeps a broken libmpv or a
+# missing platform plugin from shipping unnoticed.
+add_test(NAME nmp-qt-selftest COMMAND nmp-qt --self-test)
+set_tests_properties(nmp-qt-selftest PROPERTIES
+    ENVIRONMENT "NMP_CONFIG_PATH=${CMAKE_CURRENT_BINARY_DIR}/selftest-config.json"
+    TIMEOUT 30
+)
+
 install(TARGETS nmp-qt RUNTIME DESTINATION bin)
