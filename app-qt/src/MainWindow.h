@@ -5,8 +5,10 @@
 #include <string>
 #include <vector>
 
+#include "core/Lyric.h"
 #include "core/Types.h"
 
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -45,6 +47,9 @@ private slots:
     void onPlaylistsClicked();
     void refreshAccount();
 
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+
 private:
     void playSong(const nmp::Song& song);
     void showSongs(const std::vector<nmp::Song>& songs, const QString& statusText);
@@ -52,6 +57,7 @@ private:
     void openPlaylist(const QString& playlistId);
     void applyState(const nmp::PlayerState& state);
     void applyPosition(const nmp::PlayerState& state);
+    void updateLyric(double positionSec);
     void setStatusMessage(const QString& text);
     void updateAccountButton(bool loggedIn, const std::string& nickname);
 
@@ -71,11 +77,15 @@ private:
 
     QPushButton* playPauseButton_ = nullptr;
     QLabel* nowPlayingLabel_ = nullptr;
+    QLabel* lyricLabel_ = nullptr;
     QSlider* positionSlider_ = nullptr;
     QLabel* timeLabel_ = nullptr;
     QSlider* volumeSlider_ = nullptr;
 
     std::vector<nmp::Song> songs_;
+    std::vector<nmp::LyricLine> lyricLines_;
+    std::string currentSongId_;
+    int lyricIndex_ = -1;
     bool songListMode_ = true;
     bool loggedIn_ = false;
 };

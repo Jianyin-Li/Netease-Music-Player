@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/Core.h"
+#include "core/Lyric.h"
 #include "core/QrCode.h"
 
 namespace {
@@ -22,6 +23,7 @@ struct AppState {
     GtkWidget* volume = nullptr;
     GtkWidget* timeLabel = nullptr;
     GtkWidget* nowPlaying = nullptr;
+    GtkWidget* lyric = nullptr;
     GtkWidget* accountButton = nullptr;
     AdwToastOverlay* toasts = nullptr;
 
@@ -33,10 +35,13 @@ struct AppState {
     GtkWidget* cookieView = nullptr;
 
     std::vector<nmp::Song> songs;
+    std::vector<nmp::LyricLine> lyricLines;
     nmp::QrMatrix qr;
     std::string qrKey;
     guint qrTimer = 0;
 
+    std::string currentSongId;
+    int lyricIndex = -1;
     bool songListMode = true;
     bool loggedIn = false;
     bool hasQr = false;
@@ -170,6 +175,29 @@ void showPlaylists(const std::vector<nmp::Playlist>& playlists)
 // playback
 // ---------------------------------------------------------------------------
 
+void updateLyric(double positionSec)
+{
+    if (g.lyric == nullptr) {
+        return;
+    }
+    const int index = nmp::lyricIndexAt(g.lyricLines, positionSec);
+    if (index == g.lyricIndex) {
+        return;
+    }
+    g.lyricIndex = index;
+    if (index < 0 || static_cast<std::size_t>(index) >= g.lyricLines.size()) {
+        gtk_label_set_text(GTK_LABEL(g.lyric), "");
+        return;
+    }
+
+    const nmp::LyricLine& line = g.lyricLines[static_cast<std::size_t>(index)];
+    std::string text = line.text;
+    if (!line.translation.empty() && line.translation != line.text) {
+        text += "  ·  " + line.translation;
+    }
+    gtk_label_set_text(GTK_LABEL(g.lyric), text.c_str());
+}
+
 void updateTransport(const nmp::PlayerState& state)
 {
     const char* icon = "media-playback-start-symbolic";
@@ -190,6 +218,7 @@ void updateTransport(const nmp::PlayerState& state)
 
     const std::string time = formatTime(state.positionSec) + " / " + formatTime(state.durationSec);
     gtk_label_set_text(GTK_LABEL(g.timeLabel), time.c_str());
+    updateLyric(state.positionSec);
 
     if (state.durationSec > 0.5 && !g.updatingPosition) {
         GtkAdjustment* adjustment = gtk_range_get_adjustment(GTK_RANGE(g.position));
@@ -208,6 +237,11 @@ void playSong(const nmp::Song& song)
         title += " — " + song.artists;
     }
     gtk_label_set_text(GTK_LABEL(g.nowPlaying), title.c_str());
+    gtk_label_set_text(GTK_LABEL(g.lyric), "");
+
+    g.currentSongId = song.id;
+    g.lyricLines.clear();
+    g.lyricIndex = -1;
 
     const std::string level = config().getString("music.level", "exhigh");
     const std::string id = song.id;
@@ -217,6 +251,15 @@ void playSong(const nmp::Song& song)
             return;
         }
         player().play(result.value.url);
+    });
+
+    music().lyric(id, [id](const nmp::Result<nmp::Lyric>& result) {
+        if (!result.success || id != g.currentSongId) {
+            return;
+        }
+        g.lyricLines = nmp::parseLyric(result.value.lrc, result.value.translatedLrc);
+        g.lyricIndex = -1;
+        updateLyric(player().state().positionSec);
     });
 }
 
@@ -784,11 +827,23 @@ void buildWindow(AdwApplication* app)
     g_signal_connect(g.playButton, "clicked", G_CALLBACK(onPlayClicked), nullptr);
     gtk_box_append(GTK_BOX(bar), g.playButton);
 
+    GtkWidget* info = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_size_request(info, 220, -1);
+
     g.nowPlaying = gtk_label_new("未在播放");
     gtk_label_set_ellipsize(GTK_LABEL(g.nowPlaying), PANGO_ELLIPSIZE_END);
     gtk_label_set_xalign(GTK_LABEL(g.nowPlaying), 0.0f);
-    gtk_widget_set_size_request(g.nowPlaying, 200, -1);
-    gtk_box_append(GTK_BOX(bar), g.nowPlaying);
+    gtk_widget_set_size_request(g.nowPlaying, 220, -1);
+    gtk_box_append(GTK_BOX(info), g.nowPlaying);
+
+    g.lyric = gtk_label_new("");
+    gtk_label_set_ellipsize(GTK_LABEL(g.lyric), PANGO_ELLIPSIZE_END);
+    gtk_label_set_xalign(GTK_LABEL(g.lyric), 0.0f);
+    gtk_widget_add_css_class(g.lyric, "dim-label");
+    gtk_widget_set_size_request(g.lyric, 220, -1);
+    gtk_box_append(GTK_BOX(info), g.lyric);
+
+    gtk_box_append(GTK_BOX(bar), info);
 
     g.position = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 0, 1);
     gtk_scale_set_draw_value(GTK_SCALE(g.position), FALSE);

@@ -28,6 +28,7 @@ add_library(nmp-core STATIC
     src/ConfigService.cpp
     src/Core.cpp
     src/IoExecutor.cpp
+    src/Lyric.cpp
     src/MpvPlayer.cpp
     src/MusicService.cpp
     src/QrCode.cpp

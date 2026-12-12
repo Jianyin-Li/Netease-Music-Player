@@ -8,6 +8,7 @@
 
 #include "MainWindow.h"
 #include "core/Core.h"
+#include "core/Lyric.h"
 
 namespace {
 
@@ -24,6 +25,19 @@ int runSelfTest(int argc, char** argv)
     std::printf("config:  %s\n", core.config().filePath().c_str());
     std::printf("cache:   %s\n", core.config().cacheDir().c_str());
     std::printf("backend: %s\n", core.config().playerBackend().c_str());
+
+    // LRC parsing is pure and cheap; guard the timestamps, repeats and binary
+    // search that every frontend relies on.
+    const auto lines = nmp::parseLyric(
+        "[ti:demo]\n[00:01.50]first\n[00:03.00][00:05.00]chorus\n",
+        "[00:01.50]第一句\n[00:03.00]副歌\n[00:05.00]副歌\n");
+    if (lines.size() != 3 || lines[0].timeMs != 1500 || lines[1].timeMs != 3000
+        || lines[2].timeMs != 5000 || lines[1].translation != "副歌"
+        || nmp::lyricIndexAt(lines, 4.0) != 1 || nmp::lyricIndexAt(lines, 0.5) != -1) {
+        std::fprintf(stderr, "self-test: lyric parser failed\n");
+        core.shutdown();
+        return 4;
+    }
 
     std::string error;
     if (!core.player().init(&error)) {

@@ -75,10 +75,15 @@ FTXUI 后台：独立进程，读写同一配置文件，不做播放
 ```text
 IMusicService
   search(keyword, offset, limit, callback)
-  getSongUrl(songId, callback)
-  getPlaylist(id, callback)
-  getLyric(songId, callback)
-  login(...) / logout() / isLoggedIn()
+  songUrl(songId, level, callback)
+  playlistDetail(id, callback)
+  lyric(songId, callback)
+  loginStatus(callback)
+  qrLoginCreate(callback) / qrLoginCheck(key, callback)   // 二维码：801/802/803
+  loginCellphone(phone, password, callback)               // 手机号 + 密码
+  loginWithCookie(cookie, callback)                       // 浏览器 Cookie 导入
+  logout(callback)
+  userPlaylists(callback) / dailySongs(callback)
   // 返回统一 Result<T>，错误码与 QCloudMusicApi 的原生返回解耦
 
 IPlayerService
@@ -198,6 +203,12 @@ Player 层封装 **libmpv**，Qt 主版与 GTK 辅版共用：
 - 视觉：使用 libadwaita 控件，保证在 GNOME 下符合 HIG —— 这正是 Qt 版在 GNOME 下难以做到的。
 - 定位：覆盖 GNOME 默认桌面用户；核心链路（搜索、歌单、每日推荐、登录、播放、配置）必须可用，不追求与 Qt 版 100% 功能对齐。
 
+### 7.3 功能对照（参考 go-musicfox）
+
+已落地：二维码 / 手机号 / Cookie 登录与 Cookie 持久化、搜索、我的歌单、每日推荐、播放 / 暂停 / 拖动、音量持久化、LRC 歌词（含翻译）、音质配置（`music.level`）。
+
+后续按价值排序：播放队列与上一曲 / 下一曲、播放模式（单曲 / 随机）、喜欢与收藏、缓存 / 离线、MPRIS 与媒体键、评论与 DJ 节目。这些都不阻塞当前 MVP。
+
 ---
 
 ## 8. FTXUI 后台的边界
@@ -218,6 +229,7 @@ FTXUI 工具**不做播放**。职责：
 
 1. **Core 层骨架**：`IMusicService` / `IPlayerService` / `IConfigService` 三个抽象类 + 线程池 + `QCoreApplication` 初始化逻辑。
 2. **Qt 主版 MVP**：搜索 → 歌单 → 获取 URL → libmpv 播放 → 播放状态刷新。先跑通这条链路，它验证 Core 与 Player 的全部关键接口。
+   已补齐登录（二维码 / 手机号密码 / Cookie 导入）、每日推荐、我的歌单与滚动歌词。
 3. **GTK 辅版 MVP**：复用 Core，gtkmm4 + libadwaita 实现同样的核心链路，验证 `g_idle_add` 回主循环的线程模型。
 4. **FTXUI 后台**：Core 稳定后加入，成本很低。
 5. **可选后端**：mpv IPC / MPD 作为 `IPlayerService` 的替代实现，按需加入。
@@ -230,7 +242,7 @@ FTXUI 工具**不做播放**。职责：
 - [ ] Core 内线程模型：固定线程池 vs 单 IO 线程 + 任务队列？（决定并发上限与取消语义）
 - [ ] `Result<T>` 的错误模型：错误码枚举 + message，还是 `std::expected`（C++23）？
 - [ ] 配置格式：TOML 还是 JSON？决定第三方面库依赖。
-- [ ] 登录方式优先级：手机号+密码 / 二维码 / Cookie 导入，先做哪条？
+- [x] 登录方式：三条都做，共用 `music.cookie` 持久化；二维码用自带的 `third_party/qrcodegen` 渲染，Core 不依赖 GUI。
 - [ ] `app-gtk` 是否需要在 Core 之上做一层轻量「GTK 适配器」（`Glib::Dispatcher` 封装），还是各处直接 `g_idle_add`？
 
 ---

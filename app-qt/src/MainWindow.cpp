@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 
+#include <QApplication>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -87,10 +89,21 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     playPauseButton_->setFixedWidth(72);
     transport->addWidget(playPauseButton_);
 
+    auto* infoBox = new QVBoxLayout;
+    infoBox->setSpacing(2);
+
     nowPlayingLabel_ = new QLabel(QStringLiteral("未在播放"), central);
     nowPlayingLabel_->setMinimumWidth(180);
     nowPlayingLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    transport->addWidget(nowPlayingLabel_, 1);
+    infoBox->addWidget(nowPlayingLabel_);
+
+    lyricLabel_ = new QLabel(central);
+    lyricLabel_->setWordWrap(false);
+    lyricLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    lyricLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    infoBox->addWidget(lyricLabel_);
+
+    transport->addLayout(infoBox, 1);
 
     positionSlider_ = new QSlider(Qt::Horizontal, central);
     positionSlider_->setRange(0, 0);
@@ -124,7 +137,10 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     connect(dailyButton_, &QPushButton::clicked, this, &MainWindow::onDailyClicked);
     connect(playlistsButton_, &QPushButton::clicked, this, &MainWindow::onPlaylistsClicked);
 
-    auto* spaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    // Scoped to the results list so typing spaces in the search box works;
+    // keyPressEvent() below covers the remaining widgets.
+    auto* spaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), resultList_);
+    spaceShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(spaceShortcut, &QShortcut::activated, this, &MainWindow::togglePlayPause);
 
     const int volume = std::clamp(config_.getInt("playback.volume", 80), 0, 100);
@@ -242,6 +258,11 @@ void MainWindow::playSong(const nmp::Song& song)
     const std::string level = config_.getString("music.level", "exhigh");
     setStatusMessage(QStringLiteral("获取播放地址…"));
 
+    currentSongId_ = song.id;
+    lyricLines_.clear();
+    lyricIndex_ = -1;
+    lyricLabel_->clear();
+
     music_.songUrl(song.id,
                    level,
                    [this, song](const nmp::Result<nmp::SongUrl>& result) {
@@ -254,6 +275,16 @@ void MainWindow::playSong(const nmp::Song& song)
                        player_.play(result.value.url);
                        setStatusMessage(QStringLiteral("正在播放"));
                    });
+
+    const std::string songId = song.id;
+    music_.lyric(songId, [this, songId](const nmp::Result<nmp::Lyric>& result) {
+        if (!result.success || songId != currentSongId_) {
+            return;
+        }
+        lyricLines_ = nmp::parseLyric(result.value.lrc, result.value.translatedLrc);
+        lyricIndex_ = -1;
+        updateLyric(player_.state().positionSec);
+    });
 }
 
 void MainWindow::togglePlayPause()
@@ -308,6 +339,27 @@ void MainWindow::applyPosition(const nmp::PlayerState& state)
     }
     timeLabel_->setText(QStringLiteral("%1 / %2")
                             .arg(formatTime(state.positionSec), formatTime(state.durationSec)));
+    updateLyric(state.positionSec);
+}
+
+void MainWindow::updateLyric(double positionSec)
+{
+    const int index = nmp::lyricIndexAt(lyricLines_, positionSec);
+    if (index == lyricIndex_) {
+        return;
+    }
+    lyricIndex_ = index;
+    if (index < 0 || static_cast<std::size_t>(index) >= lyricLines_.size()) {
+        lyricLabel_->clear();
+        return;
+    }
+
+    const nmp::LyricLine& line = lyricLines_[static_cast<std::size_t>(index)];
+    QString text = toQString(line.text);
+    if (!line.translation.empty() && line.translation != line.text) {
+        text += QStringLiteral("  ·  ") + toQString(line.translation);
+    }
+    lyricLabel_->setText(text);
 }
 
 void MainWindow::onSeekRequested()
@@ -403,6 +455,17 @@ void MainWindow::updateAccountButton(bool loggedIn, const std::string& nickname)
     accountButton_->setText(QStringLiteral("%1 · 退出")
                                 .arg(nickname.empty() ? QStringLiteral("已登录")
                                                       : toQString(nickname)));
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Space
+        && qobject_cast<QLineEdit*>(QApplication::focusWidget()) == nullptr) {
+        togglePlayPause();
+        event->accept();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
 }
 
 void MainWindow::setStatusMessage(const QString& text)
