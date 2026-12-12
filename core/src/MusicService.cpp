@@ -63,7 +63,8 @@ bool callApi(const char* member, const QVariantMap& args, QVariantMap& body, Api
 {
     const QString name = QString::fromLatin1(member);
     if (!apiHelper().memberList().contains(name)) {
-        failure = { -1, "unknown API member: " + member };
+        failure.code = -1;
+        failure.message = "unknown API member: " + std::string(member);
         return false;
     }
     return unwrap(apiHelper().invoke(name, args), body, failure);
