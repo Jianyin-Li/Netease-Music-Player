@@ -160,7 +160,7 @@ void MainWindow::startSearch()
     }
 
     setStatusMessage(QStringLiteral("搜索中…"));
-    music_.search(keywords, 0, 50, [this](const nmp::Result<nmp::SearchPage>& result) {
+    music_.search(keywords.toStdString(), 0, 50, [this](const nmp::Result<nmp::SearchPage>& result) {
         if (!result.success) {
             setStatusMessage(QStringLiteral("搜索失败：%1").arg(toQString(result.message)));
             return;
