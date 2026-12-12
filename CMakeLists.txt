@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(NeteaseMusicPlayer
-    VERSION 0.1.0
-    DESCRIPTION "Netease Cloud Music player: Qt + GTK frontends over a shared core"
+project(SimpleNeMusic
+    VERSION 0.2.0
+    DESCRIPTION "Simple NE Music: Qt + GTK frontends over a shared core"
     LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -46,8 +46,8 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Packaging: one .deb per frontend, sharing the same core build.
-#   netease-music-player       -> Qt main build
-#   netease-music-player-gtk   -> GTK/GNOME build
+#   simple-ne-music       -> Qt main build
+#   simple-ne-music-gtk   -> GTK/GNOME build
 # Dependencies are computed with dpkg-shlibdeps (needs dpkg-dev at build time).
 # ---------------------------------------------------------------------------
 set(_nmp_components "")
@@ -60,18 +60,18 @@ endif()
 
 if(_nmp_components)
     set(CPACK_GENERATOR "DEB")
-    set(CPACK_PACKAGE_NAME "netease-music-player")
+    set(CPACK_PACKAGE_NAME "simple-ne-music")
     set(CPACK_PACKAGE_VENDOR "Jianyin Li")
     set(CPACK_PACKAGE_CONTACT "Jianyin Li <lixiaotumail@163.com>")
     set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
-    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "网易云音乐客户端（Qt / GTK 双前端，共享 Core）")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Simple NE Music（Qt / GTK 双前端，共享 Core）")
     set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
     set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
     set(CPACK_DEB_COMPONENT_INSTALL ON)
     set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-    set(CPACK_DEBIAN_QT_PACKAGE_NAME "netease-music-player")
-    set(CPACK_DEBIAN_GTK_PACKAGE_NAME "netease-music-player-gtk")
+    set(CPACK_DEBIAN_QT_PACKAGE_NAME "simple-ne-music")
+    set(CPACK_DEBIAN_GTK_PACKAGE_NAME "simple-ne-music-gtk")
     set(CPACK_COMPONENT_QT_DISPLAY_NAME "网易云音乐（Qt）")
     set(CPACK_COMPONENT_GTK_DISPLAY_NAME "网易云音乐（GTK）")
     set(CPACK_COMPONENTS_ALL ${_nmp_components})

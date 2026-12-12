@@ -577,9 +577,19 @@ GtkWidget* buildQrPage()
     gtk_widget_set_halign(refresh, GTK_ALIGN_CENTER);
     g_signal_connect(refresh, "clicked", G_CALLBACK(onQrRefresh), nullptr);
 
+    GtkWidget* hint = gtk_label_new(
+        "若手机提示「设备环境异常，本次操作已拦截」，这是网易的风控提示。"
+        "请改用「Cookie」页：网页登录后导入 Cookie，最稳定。");
+    gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(hint), 34);
+    gtk_widget_add_css_class(hint, "dim-label");
+    gtk_widget_set_halign(hint, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_top(hint, 6);
+
     gtk_box_append(GTK_BOX(box), g.qrArea);
     gtk_box_append(GTK_BOX(box), g.qrStatus);
     gtk_box_append(GTK_BOX(box), refresh);
+    gtk_box_append(GTK_BOX(box), hint);
     return box;
 }
 
@@ -622,7 +632,11 @@ GtkWidget* buildCookiePage()
     gtk_widget_set_margin_top(box, 18);
     gtk_widget_set_margin_bottom(box, 18);
 
-    GtkWidget* hint = gtk_label_new("粘贴包含 MUSIC_U 的 Cookie，从浏览器或其它客户端导出。");
+    GtkWidget* hint = gtk_label_new(
+        "1. 点下方按钮在浏览器打开 music.163.com 并登录；\n"
+        "2. 开发者工具 → Application/存储 → Cookies → music.163.com，"
+        "复制含 MUSIC_U 的整行 Cookie；\n"
+        "3. 粘贴到下框，点「导入 Cookie」。");
     gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
     gtk_widget_add_css_class(hint, "dim-label");
     gtk_widget_set_halign(hint, GTK_ALIGN_START);
@@ -639,14 +653,25 @@ GtkWidget* buildCookiePage()
     gtk_widget_add_css_class(g.cookieView, "card");
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), g.cookieView);
 
+    GtkWidget* buttonRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_halign(buttonRow, GTK_ALIGN_END);
+
+    GtkWidget* openWeb = gtk_button_new_with_label("打开网页登录");
+    g_signal_connect(openWeb, "clicked", G_CALLBACK(+[](GtkButton*, gpointer) {
+        GtkUriLauncher* launcher = gtk_uri_launcher_new("https://music.163.com/#/login");
+        gtk_uri_launcher_launch(launcher, GTK_WINDOW(g.window), nullptr, nullptr, nullptr);
+        g_object_unref(launcher);
+    }), nullptr);
+    gtk_box_append(GTK_BOX(buttonRow), openWeb);
+
     GtkWidget* button = gtk_button_new_with_label("导入 Cookie");
     gtk_widget_add_css_class(button, "suggested-action");
-    gtk_widget_set_halign(button, GTK_ALIGN_END);
     g_signal_connect(button, "clicked", G_CALLBACK(onCookieLogin), nullptr);
+    gtk_box_append(GTK_BOX(buttonRow), button);
 
     gtk_box_append(GTK_BOX(box), hint);
     gtk_box_append(GTK_BOX(box), scroller);
-    gtk_box_append(GTK_BOX(box), button);
+    gtk_box_append(GTK_BOX(box), buttonRow);
     return box;
 }
 
@@ -670,7 +695,12 @@ void openLoginDialog()
 
     GtkWidget* switcher = adw_view_switcher_new();
     adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_STACK(stack));
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), switcher);
+
+    // An AdwHeaderBar inside an AdwDialog shows the dialog close button, so
+    // the login dialog can always be dismissed (Esc works too).
+    GtkWidget* header = adw_header_bar_new();
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(header), switcher);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), stack);
 
     adw_dialog_set_child(dialog, toolbar);
@@ -690,6 +720,21 @@ void openLoginDialog()
     adw_dialog_present(dialog, g.window);
 }
 
+void updateAccountMenu(bool loggedIn)
+{
+    if (g.accountButton == nullptr) {
+        return;
+    }
+    GMenu* menu = g_menu_new();
+    if (loggedIn) {
+        g_menu_append(menu, "退出登录", "app.logout");
+    } else {
+        g_menu_append(menu, "登录", "app.login");
+    }
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(g.accountButton), G_MENU_MODEL(menu));
+    g_object_unref(menu);
+}
+
 void refreshAccount()
 {
     music().loginStatus([](const nmp::Result<nmp::LoginStatus>& result) {
@@ -702,6 +747,7 @@ void refreshAccount()
                                   loggedIn && !result.value.nickname.empty()
                                       ? result.value.nickname.c_str()
                                       : (loggedIn ? "已登录" : "登录"));
+        updateAccountMenu(loggedIn);
     });
 }
 
@@ -710,6 +756,7 @@ void doLogout()
     music().logout([](const nmp::Result<nmp::LoginStatus>&) {
         g.loggedIn = false;
         gtk_menu_button_set_label(GTK_MENU_BUTTON(g.accountButton), "登录");
+        updateAccountMenu(false);
         clearList();
         g.songs.clear();
         toast("已退出登录");
@@ -763,7 +810,7 @@ void buildWindow(AdwApplication* app)
 {
     GtkWidget* window = adw_application_window_new(GTK_APPLICATION(app));
     g.window = window;
-    gtk_window_set_title(GTK_WINDOW(window), "网易云音乐");
+    gtk_window_set_title(GTK_WINDOW(window), "Simple NE Music");
     gtk_window_set_default_size(GTK_WINDOW(window), 900, 640);
 
     GtkWidget* toolbar = adw_toolbar_view_new();
@@ -788,10 +835,7 @@ void buildWindow(AdwApplication* app)
 
     g.accountButton = gtk_menu_button_new();
     gtk_menu_button_set_label(GTK_MENU_BUTTON(g.accountButton), "登录");
-    GMenu* menu = g_menu_new();
-    g_menu_append(menu, "登录", "app.login");
-    g_menu_append(menu, "退出登录", "app.logout");
-    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(g.accountButton), G_MENU_MODEL(menu));
+    updateAccountMenu(false);
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), g.accountButton);
 
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
@@ -918,7 +962,7 @@ void onShutdown(GtkApplication*, gpointer)
 
 int main(int argc, char** argv)
 {
-    AdwApplication* app = adw_application_new("org.nmp.NeteaseMusicPlayer.Gtk",
+    AdwApplication* app = adw_application_new("io.github.jianyin.SimpleNeMusic.Gtk",
                                               G_APPLICATION_DEFAULT_FLAGS);
     g.app = app;
 

@@ -12,6 +12,7 @@ set_target_properties(nmp-qt PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON
     AUTOMOC ON
+    OUTPUT_NAME "simple-ne-music"
 )
 
 target_link_libraries(nmp-qt PRIVATE
@@ -31,12 +32,12 @@ set_tests_properties(nmp-qt-selftest PROPERTIES
 
 install(TARGETS nmp-qt RUNTIME DESTINATION bin COMPONENT qt)
 install(FILES
-    ${PROJECT_SOURCE_DIR}/data/org.nmp.NeteaseMusicPlayer.desktop
+    ${PROJECT_SOURCE_DIR}/data/io.github.jianyin.SimpleNeMusic.desktop
     DESTINATION share/applications
     COMPONENT qt
 )
 install(FILES
-    ${PROJECT_SOURCE_DIR}/data/icons/org.nmp.NeteaseMusicPlayer.svg
+    ${PROJECT_SOURCE_DIR}/data/icons/io.github.jianyin.SimpleNeMusic.svg
     DESTINATION share/icons/hicolor/scalable/apps
     COMPONENT qt
 )

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Simple NE Music
+Name[en]=Simple NE Music
+GenericName=Music Player
+Comment=Simple NE Music（Qt 主版）
+Comment[en]=Netease Cloud Music client (Qt)
+Exec=simple-ne-music %U
+Icon=io.github.jianyin.SimpleNeMusic
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+Keywords=music;audio;netease;player;simple;
+StartupWMClass=io.github.jianyin.SimpleNeMusic
+StartupNotify=true

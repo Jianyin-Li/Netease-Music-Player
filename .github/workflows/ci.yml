@@ -70,7 +70,7 @@ jobs:
         with:
           name: nmp-${{ github.sha }}
           path: |
-            build/app-qt/nmp-qt
-            build/app-gtk/nmp-gtk
+            build/app-qt/simple-ne-music
+            build/app-gtk/simple-ne-music-gtk
             build/*.deb
           if-no-files-found: error

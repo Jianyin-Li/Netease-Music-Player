@@ -62,10 +62,10 @@ int main(int argc, char** argv)
     }
 
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("网易云音乐"));
+    QApplication::setApplicationName(QStringLiteral("Simple NE Music"));
     QApplication::setOrganizationName(QStringLiteral("nmp"));
     QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.nmp.NeteaseMusicPlayer"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.jianyin.SimpleNeMusic"));
 
     auto& core = nmp::Core::instance();
     if (!core.init(argc, argv)) {

@@ -47,7 +47,7 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     , player_(player)
     , config_(config)
 {
-    setWindowTitle(QStringLiteral("网易云音乐"));
+    setWindowTitle(QStringLiteral("Simple NE Music"));
     resize(900, 640);
 
     auto* toolbar = addToolBar(QStringLiteral("导航"));

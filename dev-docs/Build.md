@@ -42,10 +42,10 @@ cd build && cpack -G DEB        # 生成两个 .deb
 
 | 路径 | 说明 |
 | --- | --- |
-| `build/app-qt/nmp-qt` | Qt 主版可执行文件 |
-| `build/app-gtk/nmp-gtk` | GTK 辅版可执行文件 |
-| `build/netease-music-player_<ver>_amd64.deb` | Qt 主版包（含 desktop/icon） |
-| `build/netease-music-player-gtk_<ver>_amd64.deb` | GTK 辅版包 |
+| `build/app-qt/simple-ne-music` | Qt 主版可执行文件 |
+| `build/app-gtk/simple-ne-music-gtk` | GTK 辅版可执行文件 |
+| `build/simple-ne-music_<ver>_amd64.deb` | Qt 主版包（含 desktop/icon） |
+| `build/simple-ne-music-gtk_<ver>_amd64.deb` | GTK 辅版包 |
 
 `.deb` 的 `Depends` 由 `dpkg-shlibdeps` 从二进制实际链接的库算出，因此会带上
 `libmpv2`、`libqt6widgets6` / `libgtk-4-1`、`libadwaita-1-0` 等正确运行时依赖。
@@ -53,8 +53,8 @@ cd build && cpack -G DEB        # 生成两个 .deb
 安装：
 
 ```sh
-sudo apt install ./netease-music-player_0.1.0_amd64.deb
-sudo apt install ./netease-music-player-gtk_0.1.0_amd64.deb
+sudo apt install ./simple-ne-music_0.2.0_amd64.deb
+sudo apt install ./simple-ne-music-gtk_0.2.0_amd64.deb
 ```
 
 两个包可以共存，桌面菜单里分别是「网易云音乐」和「网易云音乐（GTK）」。
@@ -103,15 +103,15 @@ docs/                        面向用户/发布的项目文档
 
   ```sh
   gh run download --branch dev-core            # 解包到 nmp-<sha>/
-  chmod +x nmp-*/app-qt/nmp-qt nmp-*/app-gtk/nmp-gtk
-  ./nmp-*/app-qt/nmp-qt    # Qt 主版
-  ./nmp-*/app-gtk/nmp-gtk   # GTK 辅版
+  chmod +x nmp-*/app-qt/simple-ne-music nmp-*/app-gtk/simple-ne-music-gtk
+  ./nmp-*/app-qt/simple-ne-music    # Qt 主版
+  ./nmp-*/app-gtk/simple-ne-music-gtk   # GTK 辅版
 
   sudo apt install ./nmp-*/*.deb   # 或直接装包
   ```
 
   产物是 Debian trixie 下动态链接的二进制，依赖系统 Qt 6.8、GTK4、libadwaita、libmpv2。
-  无显示器时可先跑 `./nmp-qt --self-test` 验证 Core 与 libmpv。
+  无显示器时可先跑 `./simple-ne-music --self-test` 验证 Core 与 libmpv。
 
 ### 为什么不在本地编译
 

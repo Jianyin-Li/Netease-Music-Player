@@ -9,6 +9,7 @@ add_executable(nmp-gtk
 set_target_properties(nmp-gtk PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON
+    OUTPUT_NAME "simple-ne-music-gtk"
 )
 
 target_link_libraries(nmp-gtk PRIVATE
@@ -21,12 +22,12 @@ target_compile_options(nmp-gtk PRIVATE -Wall -Wextra -Wpedantic)
 
 install(TARGETS nmp-gtk RUNTIME DESTINATION bin COMPONENT gtk)
 install(FILES
-    ${PROJECT_SOURCE_DIR}/data/org.nmp.NeteaseMusicPlayer.Gtk.desktop
+    ${PROJECT_SOURCE_DIR}/data/io.github.jianyin.SimpleNeMusic.Gtk.desktop
     DESTINATION share/applications
     COMPONENT gtk
 )
 install(FILES
-    ${PROJECT_SOURCE_DIR}/data/icons/org.nmp.NeteaseMusicPlayer.Gtk.svg
+    ${PROJECT_SOURCE_DIR}/data/icons/io.github.jianyin.SimpleNeMusic.Gtk.svg
     DESTINATION share/icons/hicolor/scalable/apps
     COMPONENT gtk
 )

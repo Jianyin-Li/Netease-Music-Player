@@ -1,5 +1,6 @@
 #include "LoginDialog.h"
 
+#include <QDesktopServices>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -13,6 +14,7 @@
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "core/IMusicService.h"
@@ -54,6 +56,15 @@ LoginDialog::LoginDialog(nmp::IMusicService& music, QWidget* parent)
 
     qrRefresh_ = new QPushButton(QStringLiteral("刷新二维码"), qrPage);
     qrLayout->addWidget(qrRefresh_);
+
+    auto* qrHint = new QLabel(
+        QStringLiteral("若手机提示「设备环境异常，本次操作已拦截」，这是网易的风控提示。\n"
+                       "改用「Cookie」页：网页登录后导入 Cookie，最稳定。"),
+        qrPage);
+    qrHint->setWordWrap(true);
+    qrHint->setAlignment(Qt::AlignCenter);
+    qrHint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    qrLayout->addWidget(qrHint);
     tabs->addTab(qrPage, QStringLiteral("二维码"));
 
     // --- phone --------------------------------------------------------------
@@ -78,15 +89,23 @@ LoginDialog::LoginDialog(nmp::IMusicService& music, QWidget* parent)
     auto* cookiePage = new QWidget(tabs);
     auto* cookieLayout = new QVBoxLayout(cookiePage);
     auto* hint = new QLabel(
-        QStringLiteral("从浏览器或其它客户端复制 Cookie（需包含 MUSIC_U），粘贴后导入。"),
+        QStringLiteral("1. 点下方按钮在浏览器打开 music.163.com 并登录；\n"
+                       "2. 开发者工具 → Application/存储 → Cookies → music.163.com，"
+                       "复制含 MUSIC_U 的整行 Cookie；\n"
+                       "3. 粘贴到下框，点「导入 Cookie」。"),
         cookiePage);
     hint->setWordWrap(true);
     cookieLayout->addWidget(hint);
     cookieEdit_ = new QPlainTextEdit(cookiePage);
     cookieEdit_->setPlaceholderText(QStringLiteral("MUSIC_U=...; __csrf=...;"));
     cookieLayout->addWidget(cookieEdit_, 1);
+    auto* cookieRow = new QHBoxLayout;
+    auto* openWebButton = new QPushButton(QStringLiteral("打开网页登录"), cookiePage);
     auto* cookieButton = new QPushButton(QStringLiteral("导入 Cookie"), cookiePage);
-    cookieLayout->addWidget(cookieButton);
+    cookieRow->addWidget(openWebButton);
+    cookieRow->addStretch(1);
+    cookieRow->addWidget(cookieButton);
+    cookieLayout->addLayout(cookieRow);
     tabs->addTab(cookiePage, QStringLiteral("Cookie"));
 
     auto* root = new QVBoxLayout(this);
@@ -96,6 +115,9 @@ LoginDialog::LoginDialog(nmp::IMusicService& music, QWidget* parent)
     connect(phoneLogin_, &QPushButton::clicked, this, &LoginDialog::submitPassword);
     connect(passwordEdit_, &QLineEdit::returnPressed, this, &LoginDialog::submitPassword);
     connect(cookieButton, &QPushButton::clicked, this, &LoginDialog::submitCookie);
+    connect(openWebButton, &QPushButton::clicked, this, [] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://music.163.com/#/login")));
+    });
     connect(pollTimer_, &QTimer::timeout, this, &LoginDialog::pollQrStatus);
     pollTimer_->setInterval(2000);
 

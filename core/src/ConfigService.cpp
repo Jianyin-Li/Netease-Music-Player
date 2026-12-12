@@ -50,13 +50,24 @@ std::string ConfigService::defaultFilePath()
     if (!override.isEmpty()) {
         return override.toStdString();
     }
-    return (xdgPath("XDG_CONFIG_HOME", ".config", "/nmp") + QStringLiteral("/config.json"))
-        .toStdString();
+
+    const QString dir = xdgPath("XDG_CONFIG_HOME", ".config", "/simple-ne-music");
+    const QString path = dir + QStringLiteral("/config.json");
+
+    // One-time migration of the pre-rename config (volume, cookie, level) so
+    // upgrading does not look like a fresh install and log the user out.
+    const QString oldPath =
+        xdgPath("XDG_CONFIG_HOME", ".config", "/nmp") + QStringLiteral("/config.json");
+    if (!QFile::exists(path) && QFile::exists(oldPath)) {
+        QDir().mkpath(dir);
+        QFile::copy(oldPath, path);
+    }
+    return path.toStdString();
 }
 
 std::string ConfigService::defaultCacheDir()
 {
-    return xdgPath("XDG_CACHE_HOME", ".cache", "/nmp").toStdString();
+    return xdgPath("XDG_CACHE_HOME", ".cache", "/simple-ne-music").toStdString();
 }
 
 bool ConfigService::load()

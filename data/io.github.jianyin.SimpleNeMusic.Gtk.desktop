@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Simple NE Music（GTK）
+Name[en]=Simple NE Music (GTK)
+GenericName=Music Player
+Comment=Simple NE Music（GNOME 原生界面，GTK4 + libadwaita）
+Comment[en]=Netease Cloud Music client (GTK4 + libadwaita)
+Exec=simple-ne-music-gtk %U
+Icon=io.github.jianyin.SimpleNeMusic.Gtk
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+Keywords=music;audio;netease;player;simple;
+StartupWMClass=io.github.jianyin.SimpleNeMusic.Gtk
+StartupNotify=true
