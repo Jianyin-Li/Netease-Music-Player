@@ -31,8 +31,10 @@ MainWindow::MainWindow(nmp::IMusicService& music,
     , config_(config)
     , searchButton_("搜索")
     , playPauseButton_("播放")
-    , positionScale_(0.0, 0.0, 1.0)
-    , volumeScale_(0.0, 100.0, 1.0)
+    , positionAdjustment_(Gtk::Adjustment::create(0.0, 0.0, 0.0, 1.0, 10.0, 0.0))
+    , positionScale_(positionAdjustment_)
+    , volumeAdjustment_(Gtk::Adjustment::create(80.0, 0.0, 100.0, 1.0, 10.0, 0.0))
+    , volumeScale_(volumeAdjustment_)
 {
     set_title("网易云音乐");
     set_default_size(900, 620);

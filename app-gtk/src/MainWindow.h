@@ -54,8 +54,10 @@ private:
 
     Gtk::Button playPauseButton_;
     Gtk::Label nowPlayingLabel_;
+    Glib::RefPtr<Gtk::Adjustment> positionAdjustment_;
     Gtk::Scale positionScale_;
     Gtk::Label timeLabel_;
+    Glib::RefPtr<Gtk::Adjustment> volumeAdjustment_;
     Gtk::Scale volumeScale_;
     Gtk::Label statusLabel_;
 
